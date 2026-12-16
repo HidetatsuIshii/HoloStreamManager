@@ -521,10 +521,10 @@ function updateBridgeStatus() {
         el.textContent = `チャット: 接続中 v${Bridge.version}`;
         el.className = 'ok';
         el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
-        if (!(Bridge.features || []).includes('captions')) {
+        if (!(Bridge.features || []).includes('asr')) {
             el.textContent = `チャット: v${Bridge.version}（要更新）`;
             el.className = 'warn';
-            el.title = '字幕の翻訳には拡張機能 v2.1 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
+            el.title = '字幕（翻訳・ライブの音声認識）には拡張機能 v2.2 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
         }
     } else {
         el.textContent = 'チャット: 新拡張なし';
@@ -686,7 +686,7 @@ function createVideoWindow(id, opts = {}) {
 
     const st = {
         id, el: win, settings, player: null, playerReady: false, chat: null,
-        title: opts.title || '', channel: opts.channel || '', kind: opts.kind || '',
+        title: opts.title || '', channel: opts.channel || '', kind: opts.kind || '', suborg: opts.suborg || '',
         lanes: [], startAt: opts.start || 0,
         srcLang: null, langResolve: null
     };
@@ -912,7 +912,7 @@ setInterval(() => streams.forEach(updateControlBar), 500);
 // 使えない場合は拡張機能経由で Google 翻訳を使う。
 const SUBS_ORDER = ['off', 'auto', 'ja', 'en'];
 const SUBS_LABEL = { off: 'オフ', auto: '自動（英語→日本語／日本語→英語）', ja: '日本語', en: '英語' };
-const LANG_NAME = { ja: '日本語', en: '英語' };
+const LANG_NAME = { ja: '日本語', en: '英語', id: 'インドネシア語' };
 
 function cycleSubtitles(st) {
     const i = SUBS_ORDER.indexOf(st.settings.subs || 'off');
@@ -947,10 +947,11 @@ function applySubtitles(st, userAction, attempt = 0) {
     const p = st.player;
     const mode = st.settings.subs || 'off';
     st.subsTarget = null;
+    st.subsAsr = false;
     clearSubtitleBox(st);
     try {
         if (mode === 'off') {
-            sendCaptionControl(st, { capture: false, hideNative: false });
+            sendCaptionControl(st, { capture: false, hideNative: false, asr: null });
             if (st.subsLoaded) {
                 p.setOption('captions', 'track', {});
                 p.unloadModule('captions');
@@ -969,11 +970,9 @@ function applySubtitles(st, userAction, attempt = 0) {
         if (!track.languageCode) {
             let isLive = false;
             try { const vd = p.getVideoData(); isLive = !!(vd && vd.isLive); } catch (e) { /* 無視 */ }
-            if (isLive && attempt >= 3) {
-                // YouTube はライブ配信中に自動字幕を出さない（アーカイブになると使える）
-                st.subsInfo = 'ライブ配信中は YouTube の自動字幕がないため表示できません（アーカイブでは表示できます）';
-                if (userAction) showOSD(st, 'ライブ中は字幕なし');
-                updateControlBar(st);
+            if (isLive && attempt >= 2) {
+                // YouTube はライブ配信中に自動字幕を出さないので、音声認識で字幕を作る
+                startLiveAsr(st, userAction);
                 return;
             }
             // プレーヤーの言語と話している言語が違うと自動字幕が選ばれないので、言語を合わせて作り直す
@@ -1021,17 +1020,107 @@ function applySubtitles(st, userAction, attempt = 0) {
     updateControlBar(st);
 }
 
+const ASR_LANG = { ja: 'ja-JP', en: 'en-US', id: 'id-ID' };
+
+// ライブ配信：動画の音声を Chrome の音声認識にかけて字幕にする（拡張機能 v2.2 以上）
+function startLiveAsr(st, userAction) {
+    const mode = st.settings.subs || 'off';
+    if (!Bridge.available || !(Bridge.features || []).includes('asr')) {
+        st.subsInfo = 'ライブ配信の字幕には拡張機能 v2.2 以上が必要です（chrome://extensions で再読み込み）';
+        if (userAction) toast('ライブ配信の字幕には拡張機能の更新（v2.2）が必要です。', 5000);
+        updateControlBar(st);
+        return;
+    }
+    const src = st.srcLang || guessSpokenLang(st);
+    const target = mode === 'auto' ? (src === 'ja' ? 'en' : 'ja') : mode;
+    st.subsSrc = src;
+    st.subsTarget = target;
+    st.subsAsr = true;
+    sendCaptionControl(st, { capture: false, hideNative: false, asr: ASR_LANG[src] || 'en-US' });
+    st.subsInfo = src === target
+        ? `音声認識（${LANG_NAME[src] || src}）`
+        : `音声認識（${LANG_NAME[src] || src}）→ ${LANG_NAME[target] || target}（翻訳）`;
+    if (src !== target) getTranslator(src, target);
+    updateControlBar(st);
+}
+
+// 話している言語の推定：タイトルにかな → 日本語、所属が EN → 英語、ID → インドネシア語
+function guessSpokenLang(st) {
+    if (guessLangFromTitle(st) === 'ja') return 'ja';
+    const org = st.suborg || '';
+    if (/Indonesia|holoro|holoh3ro|AREA ?15/i.test(org)) return 'id';
+    if (/English|Myth|Promise|Council|Advent|Justice|holoAdvent/i.test(org)) return 'en';
+    return /[一-龯]/.test(st.title || '') ? 'ja' : 'en';
+}
+
+// ライブの音声認識は文章が長くなりやすいので、末尾だけを字幕にする
+function tailText(text, lang) {
+    const max = lang === 'ja' ? 48 : 110;
+    if (text.length <= max) return text;
+    let t = text.slice(-max);
+    const sp = t.indexOf(' ');
+    if (lang !== 'ja' && sp > 0 && sp < 25) t = t.slice(sp + 1);
+    return '…' + t;
+}
+
 // 埋め込みプレーヤーが読み込み直された場合に備えて、字幕の指示を定期的に送り直す
-setInterval(() => streams.forEach(st => { if (st.captionCtl && st.captionCtl.capture) sendCaptionControl(st, st.captionCtl); }), 4000);
+setInterval(() => streams.forEach(st => {
+    if (st.captionCtl && (st.captionCtl.capture || st.captionCtl.asr)) sendCaptionControl(st, st.captionCtl);
+}), 4000);
+
+// 音声認識の状態（エラー表示）
+window.addEventListener('message', (e) => {
+    if (e.origin !== 'https://www.youtube.com' || !e.data || e.data.hsm !== 'asr-status') return;
+    const st = streamBySource(e.source);
+    if (!st || !st.subsAsr) return;
+    const errors = {
+        'network': '音声認識サーバーに接続できません（再試行します）',
+        'not-allowed': '音声認識が許可されていません',
+        'service-not-allowed': '音声認識サービスを利用できません',
+        'language-not-supported': 'この言語は音声認識に対応していません',
+        'audio-capture': '音声を取り込めません'
+    };
+    if (e.data.state === 'error') {
+        st.subsInfo = `音声認識エラー: ${errors[e.data.error] || e.data.error}`;
+    } else if (e.data.state === 'running' && /エラー/.test(st.subsInfo || '')) {
+        startLiveAsr(st, false);
+    }
+    updateControlBar(st);
+});
+
+function streamBySource(source) {
+    let found = null;
+    streams.forEach(s => {
+        try { if (s.player && s.player.getIframe && s.player.getIframe().contentWindow === source) found = s; } catch (err) { /* 無視 */ }
+    });
+    return found;
+}
 
 // 埋め込みプレーヤー（拡張機能）から字幕の文字が届く
 window.addEventListener('message', (e) => {
     if (e.origin !== 'https://www.youtube.com' || !e.data || e.data.hsm !== 'caption') return;
-    let st = null;
-    streams.forEach(s => {
-        try { if (s.player && s.player.getIframe && s.player.getIframe().contentWindow === e.source) st = s; } catch (err) { /* 無視 */ }
-    });
+    const st = streamBySource(e.source);
     if (!st || !st.subsTarget) return;
+    if (e.data.source === 'asr') {
+        if (!st.subsAsr) return;
+        const text = tailText(String(e.data.text || ''), st.subsSrc);
+        if (!text) return;
+        clearTimeout(st.capClearTimer);
+        // 認識結果が途切れたら数秒で消す
+        st.capClearTimer = setTimeout(() => clearSubtitleBox(st), e.data.final ? 4000 : 6000);
+        if (st.subsSrc === st.subsTarget) {
+            const box = $('.subtitle-box', st.el);
+            box.textContent = text;
+            box.classList.add('show');
+            return;
+        }
+        st.capText = text;
+        clearTimeout(st.capTimer);
+        // 確定した文はすぐ、途中経過は少しまとめてから翻訳する
+        st.capTimer = setTimeout(() => translateCaption(st), e.data.final ? 0 : 600);
+        return;
+    }
+    if (st.subsAsr) return;
     st.capText = String(e.data.text || '');
     clearTimeout(st.capTimer);
     if (!st.capText) {
@@ -1894,6 +1983,7 @@ function renderCards(container, videos, kind, emptyText) {
             addStream(v.id, {
                 title: v.title,
                 channel: cleanChannelName(v.channel && v.channel.name),
+                suborg: (v.channel && v.channel.suborg) || '',
                 kind: kind === 'archive' ? 'archive' : (kind === 'live' ? 'live' : '')
             });
         });
@@ -2075,7 +2165,7 @@ function saveSession() {
             } catch (e) { /* 無視 */ }
         }
         return {
-            id, title: st.title, channel: st.channel, kind: st.kind,
+            id, title: st.title, channel: st.channel, kind: st.kind, suborg: st.suborg,
             rect: { l: el.offsetLeft / w, t: el.offsetTop / h, w: el.offsetWidth / w, h: el.offsetHeight / h },
             full: el.classList.contains('full-canvas'),
             settings: st.settings,
@@ -2092,7 +2182,7 @@ function restoreSession() {
         if (!w || !w.id || streams.has(w.id)) return;
         createVideoWindow(w.id, {
             rect: w.rect, full: w.full, settings: w.settings,
-            title: w.title, channel: w.channel, kind: w.kind,
+            title: w.title, channel: w.channel, kind: w.kind, suborg: w.suborg,
             start: w.time > 5 ? w.time : 0,
             restoring: true
         });

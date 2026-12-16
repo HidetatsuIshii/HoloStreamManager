@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HoloStreamManager Chat Bridge",
-  "version": "2.1.0",
-  "description": "ホロストリーマー（HoloStreamManager）用：YouTube のライブチャット／チャットリプレイの取得と、字幕の翻訳表示を行います。",
+  "version": "2.2.0",
+  "description": "ホロストリーマー（HoloStreamManager）用：YouTube のライブチャット／チャットリプレイの取得と、字幕の翻訳表示、ライブ配信の音声認識字幕を行います。",
   "background": {
     "service_worker": "background.js"
   },
