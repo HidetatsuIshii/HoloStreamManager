@@ -27,11 +27,24 @@ const rulesReady = chrome.declarativeNetRequest.updateSessionRules({
     }]
 }).catch(err => console.error('[HSM] ルール登録に失敗', err));
 
+// 字幕の翻訳（ブラウザ内蔵の翻訳が使えないときの予備）
+async function translate(text, sl, tl) {
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t' +
+        `&sl=${encodeURIComponent(sl || 'auto')}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { credentials: 'omit' });
+    if (!res.ok) throw new Error(`翻訳エラー (HTTP ${res.status})`);
+    const json = await res.json();
+    const out = (json && json[0] || []).map(seg => seg && seg[0] || '').join('');
+    return { text: out };
+}
+
 async function handle(msg) {
     await rulesReady;
     switch (msg && msg.op) {
         case 'hello':
-            return { version: VERSION };
+            return { version: VERSION, features: ['chat', 'captions', 'translate'] };
+        case 'translate':
+            return await translate(msg.text, msg.sl, msg.tl);
         case 'init':
             return await YTChat.init(msg.videoId);
         case 'live':

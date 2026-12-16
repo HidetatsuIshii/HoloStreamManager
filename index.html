@@ -169,6 +169,38 @@
         }
         .osd.show { opacity: 1; }
 
+        /* 下部の再生コントロール（シークバー） */
+        .control-bar {
+            position: absolute; left: 0; right: 0; bottom: 0; z-index: 4800;
+            display: none; align-items: center; gap: 6px;
+            padding: 14px 8px 6px;
+            background: linear-gradient(transparent, rgba(0,0,0,0.85));
+            font-size: 11px; color: #ddd; font-variant-numeric: tabular-nums;
+            cursor: default;
+        }
+        .video-window:hover .control-bar { display: flex; }
+        .video-window.interacting .control-bar { display: none !important; }
+        .cb-btn { background: transparent; color: #fff; font-size: 12px; padding: 2px 6px; flex-shrink: 0; }
+        .cb-btn:hover { background: rgba(255,255,255,0.15); }
+        .cb-time, .cb-dur { flex-shrink: 0; text-shadow: 1px 1px 2px #000; }
+        .cb-seek { flex: 1; min-width: 40px; height: 4px; cursor: pointer; }
+        .cb-live { display: none; font-size: 10px; color: #aaa; }
+        .cb-live.is-live { display: inline-block; }
+        .cb-live.at-edge { color: var(--live-red); }
+        .cb-btn[data-cb="subs"] { border: 1px solid #666; font-size: 10px; padding: 1px 5px; }
+        .cb-btn[data-cb="subs"].active { border-color: var(--accent); color: var(--accent); }
+        .control-bar.narrow .cb-dur { display: none; }
+
+        /* 翻訳字幕 */
+        .subtitle-box {
+            position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%);
+            max-width: 92%; width: max-content; box-sizing: border-box;
+            background: rgba(0,0,0,0.7); color: #fff; padding: 2px 10px; border-radius: 4px;
+            font-size: var(--subs-size, 18px); line-height: 1.35; text-align: center; white-space: pre-line;
+            z-index: 4700; pointer-events: none; display: none;
+        }
+        .subtitle-box.show { display: block; }
+
         /* 個別コントロールパネル */
         .individual-config {
             position: absolute; top: 8px; right: 8px;
@@ -197,6 +229,8 @@
         .checks { display: flex; gap: 8px; margin-bottom: 3px; }
         .checks label { cursor: pointer; white-space: nowrap; }
         .chat-status { color: #999; font-size: 9px; line-height: 1.4; word-break: break-all; }
+        .subs-status { color: #7fd7ea; font-size: 9px; line-height: 1.4; margin-top: 3px; }
+        .subs-status:empty { display: none; }
 
         .quality-btn {
             background: #333; color: #aaa; font-size: 11px; padding: 2px 0;
@@ -233,7 +267,7 @@
         .toast { background: rgba(30,30,30,0.95); border: 1px solid #555; color: #eee; padding: 8px 16px; border-radius: 6px; font-size: 12px; transition: opacity 0.4s; }
 
         body.hide-ui, body.hide-ui * { cursor: none !important; }
-        body.hide-ui #menu-trigger, body.hide-ui .individual-config, body.hide-ui .win-info {
+        body.hide-ui #menu-trigger, body.hide-ui .individual-config, body.hide-ui .win-info, body.hide-ui .control-bar {
             opacity: 0 !important; visibility: hidden !important;
         }
     </style>
@@ -301,6 +335,7 @@
                 <b>キー（動画にマウスを乗せて）</b><br>
                 <kbd>Space</kbd> 再生/停止　<kbd>M</kbd> ミュート　<kbd>C</kbd> コメント<br>
                 <kbd>←</kbd><kbd>→</kbd> 10秒戻る/進む　<kbd>F</kbd> キャンバスいっぱい<br>
+                <kbd>S</kbd> 字幕切替（自動=英→日／日→英）<br>
                 <kbd>T</kbd> 整列　<kbd>Esc</kbd> 直接操作を終了
             </div>
         </div>
@@ -339,7 +374,8 @@ const STORAGE_UI = 'hsm.ui.v2';
 const DEFAULT_SETTINGS = {
     volume: 50, muted: false,
     show: true, showName: false,
-    size: 24, speed: 10, opacity: 60, delay: 0
+    size: 24, speed: 10, opacity: 60, delay: 0,
+    subs: 'off'
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -452,7 +488,7 @@ const Bridge = {
         this._detecting = true;
         try {
             const r = await this.request({ op: 'hello' }, 3000, true);
-            if (r && r.version) { this.version = r.version; this._finish(true); return; }
+            if (r && r.version) { this.version = r.version; this.features = r.features || ['chat']; this._finish(true); return; }
         } catch (e) { /* 応答なし */ }
         this._detecting = false;
     },
@@ -485,6 +521,11 @@ function updateBridgeStatus() {
         el.textContent = `チャット: 接続中 v${Bridge.version}`;
         el.className = 'ok';
         el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
+        if (!(Bridge.features || []).includes('captions')) {
+            el.textContent = `チャット: v${Bridge.version}（要更新）`;
+            el.className = 'warn';
+            el.title = '字幕の翻訳には拡張機能 v2.1 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
+        }
     } else {
         el.textContent = 'チャット: 新拡張なし';
         el.className = 'warn';
@@ -624,21 +665,32 @@ function createVideoWindow(id, opts = {}) {
                 <div class="slider">透明度 <input type="range" data-key="opacity" min="0" max="100"><span class="val"></span></div>
                 <div class="slider" title="コメントを表示するタイミングを遅らせる（秒）。マイナスで早める。">遅延 <input type="range" data-key="delay" min="-5" max="15" step="0.5"><span class="val"></span></div>
             </div>
-            <div class="config-row"><div class="chat-status">準備中…</div></div>
+            <div class="config-row"><div class="chat-status">準備中…</div><div class="subs-status"></div></div>
         </div>
         <div class="video-content">
             <div class="player-host"><div class="player-slot"></div></div>
             <div class="drag-overlay"></div>
             <div class="comment-canvas"></div>
             <div class="osd"></div>
+            <div class="subtitle-box"></div>
+            <div class="control-bar">
+                <button class="cb-btn" data-cb="play" title="再生／一時停止 (Space)">▶</button>
+                <span class="cb-time">0:00</span>
+                <input type="range" class="cb-seek" min="0" max="0" step="1" value="0">
+                <span class="cb-dur">0:00</span>
+                <button class="cb-btn cb-live" data-cb="live" title="ライブの最新位置へ">● LIVE</button>
+                <button class="cb-btn" data-cb="subs" title="字幕（クリックで切り替え）">字</button>
+            </div>
         </div>
     `;
 
     const st = {
         id, el: win, settings, player: null, playerReady: false, chat: null,
         title: opts.title || '', channel: opts.channel || '', kind: opts.kind || '',
-        lanes: [], startAt: opts.start || 0
+        lanes: [], startAt: opts.start || 0,
+        srcLang: null, langResolve: null
     };
+    st.langReady = new Promise(res => { st.langResolve = res; });
     streams.set(id, st);
     zOrder.push(id);
     canvasEl.appendChild(win);
@@ -648,6 +700,7 @@ function createVideoWindow(id, opts = {}) {
         opts.kind === 'live' ? 'live' : (opts.kind === 'archive' ? 'replay' : ''), null);
 
     bindPanel(st);
+    bindControlBar(st);
     bindWindowMouse(st);
     createPlayer(st, !!opts.restoring);
 
@@ -656,16 +709,28 @@ function createVideoWindow(id, opts = {}) {
     return st;
 }
 
+// タイトルにかなが含まれていれば日本語の配信とみなす（拡張機能で判定できない場合の予備）
+function guessLangFromTitle(st) {
+    return /[ぁ-んァ-ヶ]/.test(st.title || '') ? 'ja' : null;
+}
+
 function createPlayer(st, restoring) {
     const slot = $('.player-slot', st.el);
     const startMuted = st.settings.muted || (restoring && !(navigator.userActivation && navigator.userActivation.hasBeenActive));
     if (restoring && !st.settings.muted && startMuted) needsUnmuteOnGesture = true;
 
-    loadYouTubeAPI().then((YT) => {
+    // 字幕を使う場合は、話している言語が分かるまで少し待つ（プレーヤーの言語＝字幕の元言語にするため）
+    const waitLang = (st.settings.subs || 'off') !== 'off' ? Promise.race([st.langReady, sleep(3000)]) : Promise.resolve();
+
+    Promise.all([loadYouTubeAPI(), waitLang]).then(([YT]) => {
         if (!streams.has(st.id)) return;
+        // 注意: playerVars.start を付けると自動再生が始まらないため、開始位置は onReady で seekTo する
         const vars = { autoplay: 1, rel: 0, playsinline: 1, mute: startMuted ? 1 : 0 };
-        if (st.startAt > 0) vars.start = Math.floor(st.startAt);
         if (location.protocol.startsWith('http')) vars.origin = location.origin;
+        // プレーヤーの言語を話している言語に合わせると、その言語の自動字幕が選ばれ、AI 吹き替えではなく元の音声で再生される
+        const hl = (st.settings.subs || 'off') !== 'off' ? (st.srcLang || guessLangFromTitle(st)) : null;
+        if (hl) vars.hl = hl;
+        st.playerHl = hl || null;
         st.player = new YT.Player(slot, {
             videoId: st.id,
             width: '100%', height: '100%',
@@ -686,6 +751,19 @@ function createPlayer(st, restoring) {
                     }
                     refreshPanel(st);
                 },
+                onStateChange: (e) => {
+                    // 再生が始まってから開始位置へ移動する（先にシークすると自動再生が始まらない）
+                    if (e.data === 1 && st.startAt > 0) {
+                        const s = st.startAt;
+                        st.startAt = 0;
+                        try { st.player.seekTo(Math.floor(s), true); } catch (err) { /* 無視 */ }
+                    }
+                    if (e.data === 1 && !st.subsApplied) {
+                        st.subsApplied = true;
+                        if ((st.settings.subs || 'off') !== 'off') applySubtitles(st, false);
+                    }
+                    updateControlBar(st);
+                },
                 onError: (e) => {
                     const codes = { 2: '動画IDが不正です', 5: '再生エラー', 100: '動画が見つかりません（非公開・削除）', 101: '埋め込み再生が許可されていません', 150: '埋め込み再生が許可されていません' };
                     toast(`${st.title || st.id}: ${codes[e.data] || '再生エラー'}`, 4000);
@@ -693,6 +771,27 @@ function createPlayer(st, restoring) {
             }
         });
     });
+}
+
+// プレーヤーを作り直す（今の再生位置から）
+function recreatePlayer(st) {
+    let t = 0, muted = st.settings.muted;
+    try {
+        const vd = st.player.getVideoData();
+        if (!(vd && vd.isLive)) t = st.player.getCurrentTime() || 0;
+        muted = st.player.isMuted();
+    } catch (e) { /* 無視 */ }
+    try { st.player.destroy(); } catch (e) { /* 無視 */ }
+    const host = $('.player-host', st.el);
+    host.innerHTML = '<div class="player-slot"></div>';
+    st.player = null;
+    st.playerReady = false;
+    st.subsApplied = false;
+    st.subsLoaded = false;
+    st.captionCtl = null;
+    st.startAt = t > 5 ? t : 0;
+    st.settings.muted = muted;
+    createPlayer(st, false);
 }
 
 function isMuted(st) {
@@ -735,6 +834,274 @@ function refreshPanel(st) {
     $('[data-act="full"]', panel).classList.toggle('active', st.el.classList.contains('full-canvas'));
 }
 
+/* ---------- 下部コントロール（シークバー・字幕） ---------- */
+function bindControlBar(st) {
+    const bar = $('.control-bar', st.el);
+    const seek = $('.cb-seek', bar);
+    bar.addEventListener('dblclick', e => e.stopPropagation());
+    bar.addEventListener('contextmenu', e => e.stopPropagation());
+
+    seek.addEventListener('input', () => {
+        st.seeking = true;
+        $('.cb-time', bar).textContent = fmtDuration(Number(seek.value));
+    });
+    seek.addEventListener('change', () => {
+        st.seeking = false;
+        if (!st.playerReady) return;
+        try { st.player.seekTo(Number(seek.value), true); } catch (e) { /* 無視 */ }
+        scheduleSave();
+    });
+
+    bar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cb]');
+        if (!b || !st.playerReady) return;
+        const p = st.player;
+        try {
+            if (b.dataset.cb === 'play') {
+                p.getPlayerState() === 1 ? p.pauseVideo() : p.playVideo();
+            } else if (b.dataset.cb === 'live') {
+                p.seekTo(p.getDuration(), true);
+                p.playVideo();
+            } else if (b.dataset.cb === 'subs') {
+                cycleSubtitles(st);
+            }
+        } catch (err) { /* 無視 */ }
+        updateControlBar(st);
+    });
+}
+
+function updateControlBar(st) {
+    if (!st.playerReady) return;
+    const bar = $('.control-bar', st.el);
+    const p = st.player;
+    let cur = 0, dur = 0, state = -1, isLive = false;
+    try {
+        cur = p.getCurrentTime() || 0;
+        dur = p.getDuration() || 0;
+        state = p.getPlayerState();
+        const vd = p.getVideoData();
+        isLive = !!(vd && vd.isLive);
+    } catch (e) { return; }
+
+    $('[data-cb="play"]', bar).textContent = (state === 1 || state === 3) ? 'Ⅱ' : '▶';
+    const seek = $('.cb-seek', bar);
+    if (!st.seeking) {
+        seek.max = String(Math.max(0, Math.floor(dur)));
+        seek.value = String(Math.floor(cur));
+        $('.cb-time', bar).textContent = isLive ? `-${fmtDuration(Math.max(0, dur - cur))}` : fmtDuration(cur);
+    }
+    $('.cb-dur', bar).textContent = isLive ? '' : fmtDuration(dur);
+    const live = $('.cb-live', bar);
+    live.classList.toggle('is-live', isLive);
+    live.classList.toggle('at-edge', isLive && dur - cur < 15);
+    bar.classList.toggle('narrow', st.el.clientWidth < 320);
+    st.el.style.setProperty('--subs-size', clamp(Math.round(st.el.clientWidth / 34), 12, 30) + 'px');
+
+    const sb = $('[data-cb="subs"]', bar);
+    const label = { off: '字', auto: '字 自動', ja: '字 日', en: '字 英' }[st.settings.subs || 'off'];
+    sb.textContent = label;
+    sb.classList.toggle('active', (st.settings.subs || 'off') !== 'off');
+    $('.subs-status', st.el).textContent = (st.settings.subs || 'off') !== 'off' ? `字幕: ${st.subsInfo || SUBS_LABEL[st.settings.subs]}` : '';
+    sb.title = `字幕: ${SUBS_LABEL[st.settings.subs || 'off']}${st.subsInfo ? `\n${st.subsInfo}` : ''}\n（クリック／S キーで切り替え）`;
+}
+
+setInterval(() => streams.forEach(updateControlBar), 500);
+
+/* ---------- 字幕（YouTube の字幕を読み取り、翻訳して表示） ---------- */
+// 自動 = 英語など→日本語、日本語→英語。翻訳はブラウザ内蔵の翻訳（Chrome）を優先し、
+// 使えない場合は拡張機能経由で Google 翻訳を使う。
+const SUBS_ORDER = ['off', 'auto', 'ja', 'en'];
+const SUBS_LABEL = { off: 'オフ', auto: '自動（英語→日本語／日本語→英語）', ja: '日本語', en: '英語' };
+const LANG_NAME = { ja: '日本語', en: '英語' };
+
+function cycleSubtitles(st) {
+    const i = SUBS_ORDER.indexOf(st.settings.subs || 'off');
+    st.settings.subs = SUBS_ORDER[(i + 1) % SUBS_ORDER.length];
+    st.subsInfo = '';
+    applySubtitles(st, true);
+    showOSD(st, `字幕: ${SUBS_LABEL[st.settings.subs]}`);
+    rememberDefaults(st);
+    scheduleSave();
+}
+
+function langBase(code) { return String(code || '').toLowerCase().split('-')[0]; }
+
+function sendCaptionControl(st, ctl) {
+    st.captionCtl = ctl;
+    try {
+        const f = st.player && st.player.getIframe && st.player.getIframe();
+        if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ hsm: 'caption-control' }, ctl), 'https://www.youtube.com');
+    } catch (e) { /* 無視 */ }
+}
+
+function clearSubtitleBox(st) {
+    const box = $('.subtitle-box', st.el);
+    box.textContent = '';
+    box.classList.remove('show');
+}
+
+// 再生が始まらないと字幕の情報が取れないので、何度か試す
+function applySubtitles(st, userAction, attempt = 0) {
+    clearTimeout(st.subsTimer);
+    if (!st.playerReady) return;
+    const p = st.player;
+    const mode = st.settings.subs || 'off';
+    st.subsTarget = null;
+    clearSubtitleBox(st);
+    try {
+        if (mode === 'off') {
+            sendCaptionControl(st, { capture: false, hideNative: false });
+            if (st.subsLoaded) {
+                p.setOption('captions', 'track', {});
+                p.unloadModule('captions');
+                st.subsLoaded = false;
+            }
+            st.subsInfo = '';
+            updateControlBar(st);
+            return;
+        }
+        if (!st.subsLoaded) {
+            // 読み込みを繰り返すと字幕の準備がやり直しになるので 1 回だけ
+            p.loadModule('captions');
+            st.subsLoaded = true;
+        }
+        const track = p.getOption('captions', 'track') || {};
+        if (!track.languageCode) {
+            let isLive = false;
+            try { const vd = p.getVideoData(); isLive = !!(vd && vd.isLive); } catch (e) { /* 無視 */ }
+            if (isLive && attempt >= 3) {
+                // YouTube はライブ配信中に自動字幕を出さない（アーカイブになると使える）
+                st.subsInfo = 'ライブ配信中は YouTube の自動字幕がないため表示できません（アーカイブでは表示できます）';
+                if (userAction) showOSD(st, 'ライブ中は字幕なし');
+                updateControlBar(st);
+                return;
+            }
+            // プレーヤーの言語と話している言語が違うと自動字幕が選ばれないので、言語を合わせて作り直す
+            const want = st.srcLang || guessLangFromTitle(st) || 'en';
+            if (!isLive && attempt >= 2 && !st.recreatedForSubs && st.playerHl !== want) {
+                st.recreatedForSubs = true;
+                st.srcLang = want;
+                st.subsInfo = '字幕のためにプレーヤーを読み込み直しています…';
+                updateControlBar(st);
+                recreatePlayer(st);
+                return;
+            }
+            if (attempt < 15) {
+                st.subsTimer = setTimeout(() => applySubtitles(st, userAction, attempt + 1), 2000);
+                st.subsInfo = '字幕を探しています…';
+            } else {
+                st.subsInfo = 'この動画には字幕（自動字幕）がありません';
+                if (userAction) showOSD(st, '字幕がありません');
+            }
+            updateControlBar(st);
+            return;
+        }
+        const src = langBase(track.languageCode);
+        const target = mode === 'auto' ? (src === 'ja' ? 'en' : 'ja') : mode;
+        const srcName = track.displayName || track.languageName || track.languageCode;
+
+        if (src === target) {
+            // 字幕の言語がそのまま目的の言語なら、YouTube の字幕をそのまま表示
+            sendCaptionControl(st, { capture: false, hideNative: false });
+            st.subsInfo = srcName;
+        } else if (!Bridge.available || !(Bridge.features || []).includes('captions')) {
+            sendCaptionControl(st, { capture: false, hideNative: false });
+            st.subsInfo = `翻訳には拡張機能 v2.1 以上が必要です（${srcName} を表示中）`;
+            if (userAction) toast('字幕の翻訳には拡張機能の更新（v2.1）が必要です。いまは元の言語の字幕を表示します。', 5000);
+        } else {
+            st.subsSrc = src;
+            st.subsTarget = target;
+            sendCaptionControl(st, { capture: true, hideNative: true });
+            st.subsInfo = `${srcName} → ${LANG_NAME[target] || target}（翻訳）`;
+            getTranslator(src, target); // 内蔵翻訳の準備（初回はモデルのダウンロードが走る）
+        }
+    } catch (e) {
+        st.subsInfo = '字幕を設定できませんでした';
+    }
+    updateControlBar(st);
+}
+
+// 埋め込みプレーヤーが読み込み直された場合に備えて、字幕の指示を定期的に送り直す
+setInterval(() => streams.forEach(st => { if (st.captionCtl && st.captionCtl.capture) sendCaptionControl(st, st.captionCtl); }), 4000);
+
+// 埋め込みプレーヤー（拡張機能）から字幕の文字が届く
+window.addEventListener('message', (e) => {
+    if (e.origin !== 'https://www.youtube.com' || !e.data || e.data.hsm !== 'caption') return;
+    let st = null;
+    streams.forEach(s => {
+        try { if (s.player && s.player.getIframe && s.player.getIframe().contentWindow === e.source) st = s; } catch (err) { /* 無視 */ }
+    });
+    if (!st || !st.subsTarget) return;
+    st.capText = String(e.data.text || '');
+    clearTimeout(st.capTimer);
+    if (!st.capText) {
+        st.capTimer = setTimeout(() => clearSubtitleBox(st), 1500);
+        return;
+    }
+    st.capTimer = setTimeout(() => translateCaption(st), 450);
+});
+
+async function translateCaption(st) {
+    if (st.capBusy) { st.capPending = true; return; }
+    const text = st.capText;
+    const src = st.subsSrc, tgt = st.subsTarget;
+    if (!text || !tgt) return;
+    st.capBusy = true;
+    try {
+        const out = await translateText(text, src, tgt);
+        if (st.subsTarget === tgt && st.capText) {
+            const box = $('.subtitle-box', st.el);
+            box.textContent = out;
+            box.classList.toggle('show', !!out);
+        }
+    } catch (e) {
+        st.subsInfo = `翻訳エラー: ${e.message}`;
+    } finally {
+        st.capBusy = false;
+        if (st.capPending) { st.capPending = false; translateCaption(st); }
+    }
+}
+
+const translationCache = new Map();
+const translatorPromises = new Map();
+
+function getTranslator(sl, tl) {
+    const key = `${sl}>${tl}`;
+    if (translatorPromises.has(key)) return translatorPromises.get(key);
+    const pr = (async () => {
+        if (!('Translator' in window)) return null;
+        try {
+            const avail = await Translator.availability({ sourceLanguage: sl, targetLanguage: tl });
+            if (avail === 'unavailable') return null;
+            return await Translator.create({ sourceLanguage: sl, targetLanguage: tl });
+        } catch (e) {
+            translatorPromises.delete(key); // ユーザー操作のあとに再挑戦できるように
+            return null;
+        }
+    })();
+    translatorPromises.set(key, pr);
+    return pr;
+}
+
+async function translateText(text, sl, tl) {
+    const key = `${sl}>${tl}:${text}`;
+    if (translationCache.has(key)) return translationCache.get(key);
+    let out = null;
+    // 内蔵翻訳はモデルのダウンロード中だと待たされるので、間に合わなければ予備の翻訳を使う
+    const tr = await Promise.race([getTranslator(sl, tl), sleep(1200).then(() => null)]);
+    if (tr) {
+        try { out = await tr.translate(text); } catch (e) { out = null; }
+    }
+    if (out == null) {
+        const r = await Bridge.request({ op: 'translate', text, sl, tl }, 10000);
+        if (!r || r.error) throw new Error((r && r.error) || '翻訳できませんでした');
+        out = r.text;
+    }
+    translationCache.set(key, out);
+    if (translationCache.size > 300) translationCache.delete(translationCache.keys().next().value);
+    return out;
+}
+
 function bindPanel(st) {
     const panel = $('.individual-config', st.el);
     refreshPanel(st);
@@ -771,8 +1138,8 @@ function bindPanel(st) {
 
 // 新しく開く動画は、最後に触ったコメント設定を引き継ぐ
 function rememberDefaults(st) {
-    const { show, showName, size, speed, opacity, delay, volume } = st.settings;
-    saveJSON(STORAGE_DEFAULTS, { show, showName, size, speed, opacity, delay, volume });
+    const { show, showName, size, speed, opacity, delay, volume, subs } = st.settings;
+    saveJSON(STORAGE_DEFAULTS, { show, showName, size, speed, opacity, delay, volume, subs });
 }
 
 function soloAudio(id) {
@@ -838,8 +1205,12 @@ function bindWindowMouse(st) {
         if (e.clientX - rect.left < hit) cursor += 'w';
         else if (rect.right - e.clientX < hit) cursor += 'e';
         currentHandle = cursor;
+        if (!cursor && e.target.closest('.control-bar')) { win.style.cursor = 'default'; return; }
         win.style.cursor = cursor ? cursor + '-resize' : 'move';
     });
+
+    // 下部コントロールの操作がドラッグにならないようにする（端のリサイズは優先）
+    $('.control-bar', win).addEventListener('mousedown', (e) => { if (!currentHandle) e.stopPropagation(); });
 
     // --- リサイズ実行 ---
     win.addEventListener('mousedown', (e) => {
@@ -1213,7 +1584,7 @@ class ChatSession {
     async start() {
         const ok = await Bridge.ready;
         if (this.stopped) return;
-        if (!ok) return this.startLegacy();
+        if (!ok) { this.st.langResolve(); return this.startLegacy(); }
 
         this.status(null, null, 'チャットを準備中…');
         let r;
@@ -1224,11 +1595,17 @@ class ChatSession {
         }
         if (this.stopped) return;
         if (!r || r.error) {
+            this.st.langResolve();
             this.status(null, null, `チャット取得エラー: ${(r && r.error) || '不明'}（30秒後に再試行）`);
             this.retryTimer = setTimeout(() => this.restart(), 30000);
             return;
         }
         if (r.meta && (r.meta.title || r.meta.author)) setTitle(this.st, this.st.title || r.meta.title, this.st.channel || r.meta.author);
+        // 話している言語（自動字幕の言語）。吹き替えで複数ある場合はタイトルから判断
+        const asr = ((r.meta && r.meta.asrLangs) || []).map(langBase);
+        if (asr.length === 1) this.st.srcLang = asr[0];
+        else if (asr.length > 1) this.st.srcLang = (guessLangFromTitle(this.st) === 'ja' && asr.includes('ja')) ? 'ja' : (asr.includes('en') ? 'en' : asr[0]);
+        this.st.langResolve();
         this.client = r.client;
         this.initCont = r.continuation;
         this.mode = r.mode;
@@ -1774,6 +2151,9 @@ window.addEventListener('keydown', (e) => {
             break;
         case 'f': case 'F':
             toggleFullCanvas(st.id);
+            break;
+        case 's': case 'S':
+            cycleSubtitles(st);
             break;
         case 'ArrowLeft': case 'ArrowRight':
             if (p) {

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HoloStreamManager Chat Bridge",
-  "version": "2.0.0",
-  "description": "ホロストリーマー（HoloStreamManager）用：YouTube のライブチャット／チャットリプレイを取得してページに渡します。",
+  "version": "2.1.0",
+  "description": "ホロストリーマー（HoloStreamManager）用：YouTube のライブチャット／チャットリプレイの取得と、字幕の翻訳表示を行います。",
   "background": {
     "service_worker": "background.js"
   },
@@ -10,7 +10,8 @@
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
-    "https://www.youtube.com/*"
+    "https://www.youtube.com/*",
+    "https://translate.googleapis.com/*"
   ],
   "content_scripts": [
     {
@@ -21,6 +22,12 @@
       ],
       "js": ["content.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*"],
+      "js": ["caption-frame.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
     }
   ]
 }

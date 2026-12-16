@@ -65,7 +65,10 @@
             isLiveContent: !!details.isLiveContent,
             isLive: !!details.isLive,
             isUpcoming: !!details.isUpcoming,
-            lengthSec: Number(details.lengthSeconds) || 0
+            lengthSec: Number(details.lengthSeconds) || 0,
+            // 自動生成字幕（＝話している言語）の一覧。吹き替え音声がある動画では複数になる
+            asrLangs: (((player && player.captions && player.captions.playerCaptionsTracklistRenderer) || {}).captionTracks || [])
+                .filter(t => t.kind === 'asr').map(t => t.languageCode)
         };
 
         const data = extractJsonAfter(html, 'ytInitialData =');
