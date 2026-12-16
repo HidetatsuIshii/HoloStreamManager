@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ホロストリーマー</title>
     <style>
         :root {
@@ -10,1229 +11,1853 @@
             --accent: #00d4ff;
             --text: #e0e0e0;
             --member-green: #2ba640;
+            --live-red: #ff3355;
         }
 
         body, html {
             margin: 0; padding: 0; width: 100vw; height: 100vh;
             background: var(--bg-dark); color: var(--text);
-            font-family: 'Segoe UI', sans-serif; overflow: hidden;
+            font-family: 'Segoe UI', 'Yu Gothic UI', sans-serif; overflow: hidden;
             background-image: radial-gradient(#222 1px, transparent 1px);
             background-size: 30px 30px;
         }
 
-        /* スパチャ用背景（半透明） */
-        .is-supa {
-            background: rgba(255, 215, 0, 0.3); /* ゴールド系の半透明 */
-            border-radius: 4px;
-            padding: 2px 8px;
-            border: 1px solid rgba(255, 215, 0, 0.5);
-        }
-        
-        /* メンバーシップ用の色（!importantで確実に適用） */
-        .is-member {
-            color: #2ba640 !important; /* 直接指定 */
-            text-shadow: 1px 1px 1px #000, -1px -1px 1px #000 !important;
-        }
+        button { cursor: pointer; border: none; font-weight: bold; border-radius: 3px; background: #444; color: #fff; padding: 2px 6px; font-family: inherit; }
+        button:hover { background: #666; }
+        input[type="range"] { accent-color: var(--accent); }
 
-        /* ハンバーガーボタンのスタイル */
+        /* ===== ハンバーガー ===== */
         #menu-trigger {
-            position: fixed;
-            top: 12px;   /* 少し上に詰める */
-            left: 12px;  /* 少し左に詰める */
-            width: 40px; /* クリックエリアは維持しつつ */
-            height: 40px;
-            background: transparent; /* 背景は基本透明 */
-            border: none;            /* 枠線も消す */
-            border-radius: 50%;      /* ホバー時に丸く光るように */
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            cursor: pointer;
-            z-index: 10001;
-            transition: background 0.2s ease;
+            position: fixed; top: 12px; left: 12px; width: 40px; height: 40px;
+            background: transparent; border-radius: 50%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            cursor: pointer; z-index: 10001; transition: background 0.2s ease, opacity 0.5s ease, visibility 0.5s ease;
         }
-        
-        #menu-trigger:hover {
-            background: rgba(255, 255, 255, 0.1); 
-        }
-        
-        .bar {
-            width: 18px;           /* 少し短く */
-            height: 2px;           /* 太さはそのまま、もしくは1.5px */
-            background: #e0e0e0;   /* 明るいグレーに変更（var(--accent)から変更） */
-            margin: 2px 0;         /* 線の間隔をGemini風に調整 */
-            border-radius: 10px;
-        }
-        
-        /* サイドバーの初期状態（画面外へ） */
-        #sidebar {
-            position: fixed; 
-            top: 0; 
-            left: 0; 
-            width: 280px; 
-            height: 100%;
-            background: var(--panel-bg); 
-            border-right: 1px solid #444;
-            z-index: 10000; 
-            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); /* 動きを滑らかに */
-            transform: translateX(-100%); /* 完全に隠す */
-        }
-        /* 表示状態 */
-        #sidebar.active { 
-            transform: translateX(0); 
-        }
-        
-        /* 初回起動時（URL入力前）もサイドバーを出しておくならここ */
-        #sidebar.empty { 
-            transform: translateX(0); 
-        }
+        #menu-trigger:hover { background: rgba(255, 255, 255, 0.1); }
+        .bar { width: 18px; height: 2px; background: #e0e0e0; margin: 2px 0; border-radius: 10px; }
 
-        #url-list {
-            width: 100%;
-            /* 1. 自動で潰されないように最小の高さを固定（1行分以上を確保） */
-            min-height: 120px; 
-            
-            /* 2. 手動でのリサイズ機能（縦方向のみ）を維持 */
-            resize: vertical; 
-            
-            /* 3. 他の要素に押し負けないように設定 */
-            flex-shrink: 0; 
-        
-            /* スタイル調整（既存のものがあれば適宜合わせてください） */
-            margin-top: 15px;
-            background: rgba(0, 0, 0, 0.3);
-            color: white;
-            border: 1px solid var(--accent);
-            padding: 8px;
-            font-size: 12px;
-            box-sizing: border-box;
+        /* ===== サイドバー ===== */
+        #sidebar {
+            position: fixed; top: 0; left: 0; width: 320px; height: 100%;
+            background: var(--panel-bg); border-right: 1px solid #444;
+            z-index: 10000;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform: translateX(-100%);
         }
-        
-        /* --- サイドバーの中身をスクロール可能に修正 --- */
-        .sidebar-content { 
-            padding: 20px; 
-            display: flex; 
-            flex-direction: column; 
-            height: 100vh; /* 画面いっぱいの高さに固定 */
-            box-sizing: border-box; 
-            overflow-y: auto; /* 縦スクロールを有効化 */
+        #sidebar.active, #sidebar.empty { transform: translateX(0); }
+
+        .sidebar-content {
+            padding: 60px 14px 14px; display: flex; flex-direction: column;
+            height: 100vh; box-sizing: border-box; gap: 8px;
         }
-        /* スクロールバーのデザイン（任意：暗い背景に合わせる） */
-        .sidebar-content::-webkit-scrollbar {
-            width: 6px;
+        .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .app-title { font-size: 13px; font-weight: bold; color: var(--accent); letter-spacing: 1px; }
+        #bridge-status { font-size: 9px; padding: 2px 6px; border-radius: 10px; background: #333; color: #aaa; white-space: nowrap; cursor: help; }
+        #bridge-status.ok { background: rgba(43,166,64,0.25); color: #7fe08f; }
+        #bridge-status.warn { background: rgba(255,170,0,0.2); color: #ffc04d; }
+
+        .tabs { display: flex; gap: 2px; border-bottom: 1px solid #333; }
+        .tab {
+            flex: 1; background: transparent; color: #999; font-size: 11px; padding: 6px 0;
+            border-radius: 4px 4px 0 0; border-bottom: 2px solid transparent;
         }
-        .sidebar-content::-webkit-scrollbar-thumb {
-            background: #444;
-            border-radius: 3px;
+        .tab:hover { background: rgba(255,255,255,0.05); }
+        .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+        .tab .count { font-size: 9px; color: #777; margin-left: 2px; }
+
+        .toolbar { display: flex; gap: 6px; align-items: center; }
+        .toolbar input[type="search"], .toolbar select {
+            flex: 1; min-width: 0; background: #111; color: #ddd; border: 1px solid #333; border-radius: 4px;
+            padding: 5px 8px; font-size: 11px; font-family: inherit;
         }
-        
+        .icon-btn { background: #2a2a2a; color: #ccc; padding: 4px 8px; font-size: 12px; }
+        .icon-btn.spinning { animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .muted-note { font-size: 9px; color: #666; }
+
+        .tab-panel { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 8px; }
+        .tab-panel.active { display: flex; }
+        .list { flex: 1; overflow-y: auto; padding-right: 4px; }
+        .list::-webkit-scrollbar { width: 6px; }
+        .list::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+        .empty-msg { font-size: 10px; color: #666; text-align: center; padding: 14px 4px; }
+        .error-msg { font-size: 10px; color: #ff6b6b; text-align: center; padding: 14px 4px; }
+
+        .live-card {
+            display: flex; gap: 10px; background: rgba(40, 40, 40, 0.5);
+            padding: 7px; border-radius: 8px; border: 1px solid #333;
+            margin-bottom: 6px; cursor: pointer; transition: all 0.2s ease; align-items: center;
+            position: relative;
+        }
+        .live-card:hover { background: rgba(60, 60, 60, 0.8); border-color: var(--accent); transform: translateX(4px); }
+        .live-card.opened { border-color: rgba(0, 212, 255, 0.55); background: rgba(0, 212, 255, 0.08); }
+        .live-card.opened::after {
+            content: '表示中'; position: absolute; top: 4px; left: 4px; font-size: 8px;
+            background: var(--accent); color: #000; padding: 1px 4px; border-radius: 3px; font-weight: bold;
+        }
+        .thumb-wrap { position: relative; flex-shrink: 0; }
+        .live-thumb { width: 104px; height: 58px; object-fit: cover; border-radius: 4px; display: block; background: #111; }
+        .thumb-badge { position: absolute; right: 3px; bottom: 3px; font-size: 8px; padding: 0 3px; border-radius: 2px; background: rgba(0,0,0,0.8); color: #fff; }
+        .live-card-info { flex: 1; overflow: hidden; }
+        .live-card-channel { font-size: 11px; color: var(--accent); font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .live-card-title {
+            font-size: 10px; color: #ccc; display: -webkit-box; -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3;
+        }
+        .live-card-meta { font-size: 9px; color: #888; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tag { display: inline-block; font-size: 8px; padding: 0 4px; border-radius: 3px; margin-right: 3px; vertical-align: 1px; }
+        .tag.live { background: var(--live-red); color: #fff; }
+        .tag.member { background: var(--member-green); color: #fff; }
+
         textarea {
-            width: 100%; height: 100px; background: #111; color: #0f0;
+            width: 100%; min-height: 140px; background: #111; color: #0f0; resize: vertical;
             border: 1px solid #333; border-radius: 4px; padding: 10px;
             box-sizing: border-box; font-family: monospace; font-size: 11px;
         }
-        .stream-item button:hover {
-            background: #ff4444; /* ホバーで赤く */
-        }
+        .apply-btn { width: 100%; padding: 9px; background: var(--accent); color: #000; }
+        .apply-btn:hover { background: #5ee6ff; }
+        .help { font-size: 10px; color: #888; line-height: 1.6; }
+        .help kbd { background: #2a2a2a; border: 1px solid #444; border-radius: 3px; padding: 0 4px; font-size: 9px; color: #ddd; }
 
-        /* ビデオウィンドウ */
+        .sidebar-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid #333; padding-top: 8px; }
+        .sidebar-footer button { background: #2a2a2a; color: #ccc; font-size: 10px; padding: 6px 4px; }
+        .sidebar-footer button:hover { background: #3a3a3a; color: #fff; }
+        .sidebar-footer button.danger:hover { background: #a33; }
+
+        /* ===== キャンバス・動画ウィンドウ ===== */
         #canvas { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
-        
+
         .video-window {
             position: absolute; width: 480px; height: 270px;
             background: #000; border: 2px solid #333;
             box-shadow: 0 10px 40px rgba(0,0,0,0.8);
-            display: flex; flex-direction: column;
+            display: flex; flex-direction: column; box-sizing: border-box;
             overflow: hidden; min-width: 200px; min-height: 120px;
             transition: width 0.15s, height 0.15s, left 0.15s, top 0.15s, border-color 0.2s;
-            max-width: 100vw; max-height: 100vh;
         }
-        .video-window.moving { transition: none; } /* 移動・リサイズ中はアニメオフ */
+        .video-window.moving { transition: none; }
+        .video-window.flash { border-color: var(--accent); }
+        .video-window.full-canvas { top: 0 !important; left: 0 !important; width: 100% !important; height: 100% !important; }
+        .video-window.interacting { outline: 3px solid #ff0055; outline-offset: -3px; }
 
         .video-content { flex: 1; position: relative; width: 100%; height: 100%; }
-        iframe.main-video { width: 100%; height: 100%; border: none; pointer-events: none; }
-        .video-window.interacting iframe.main-video { pointer-events: auto; }
-        
-        /* 操作用透明レイヤー */
-        .drag-overlay {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            z-index: 10; background: transparent;
-        }
+        .player-host, .player-host iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+        .video-window:not(.interacting) .player-host iframe { pointer-events: none; }
+
+        .drag-overlay { position: absolute; inset: 0; z-index: 10; background: transparent; }
         .video-window.interacting .drag-overlay { pointer-events: none; }
 
-        /* 操作モード中は、マウスを載せてもパネルを出さない */
-        .video-window.interacting .individual-config {
-            display: none !important;
+        /* 情報バー（左上） */
+        .win-info {
+            position: absolute; top: 6px; left: 6px; right: 180px; z-index: 4000;
+            display: none; align-items: center; gap: 6px; pointer-events: none;
+            font-size: 11px; text-shadow: 1px 1px 2px #000;
         }
+        .video-window:hover .win-info { display: flex; }
+        .chip { font-size: 9px; font-weight: bold; padding: 1px 6px; border-radius: 3px; background: #555; color: #fff; flex-shrink: 0; }
+        .chip.live { background: var(--live-red); }
+        .chip.replay { background: #6a5acd; }
+        .chip.none { background: #555; }
+        .win-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
 
-        /* リサイズ・ドラッグ中の全画面ガード */
-        #global-guard {
-            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-            z-index: 9000; display: none; background: transparent;
+        /* オンスクリーン表示（音量など） */
+        .osd {
+            position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.7); color: #fff; padding: 6px 14px; border-radius: 6px;
+            font-size: 14px; font-weight: bold; z-index: 4500; pointer-events: none;
+            opacity: 0; transition: opacity 0.2s;
         }
+        .osd.show { opacity: 1; }
 
-        /* サイドバーの配信中カード */
-        /* 配信中リストのカードデザイン */
-        .live-card {
-            display: flex;
-            gap: 10px;
-            background: rgba(40, 40, 40, 0.5);
-            padding: 8px;
-            border-radius: 8px;
-            border: 1px solid #333;
-            margin-bottom: 8px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            align-items: center;
-        }
-        
-        .live-card:hover {
-            background: rgba(60, 60, 60, 0.8);
-            border-color: var(--accent);
-            transform: translateX(5px);
-        }
-        
-        .live-thumb {
-            width: 100px;
-            height: 56px;
-            object-fit: cover;
-            border-radius: 4px;
-            flex-shrink: 0;
-        }
-        
-        .live-card-info {
-            flex: 1;
-            overflow: hidden;
-        }
-        
-        .live-card-channel {
-            font-size: 11px;
-            color: var(--accent);
-            font-weight: bold;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        
-        .live-card-title {
-            font-size: 10px;
-            color: #ccc;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            line-height: 1.3;
-        }
-
-        
-
-        /* 総合コントロールパネル */
+        /* 個別コントロールパネル */
         .individual-config {
-            position: absolute;
-            top: 25px;    /* 少し余白を調整 */
-            right: 25px;  /* leftからrightへ変更 */
-            background: rgba(0,0,0,0.95);
-            padding: 10px;
-            border-radius: 6px;
-            display: none;
-            z-index: 5000;
-            font-size: 10px;
-            width: 140px; /* ボタン追加分、少し幅を広げると安定します */
-            border: 1px solid #555;
-            transform: scale(0.85);
-            transform-origin: top right; /* 拡大の起点を右上に変更 */
-            pointer-events: auto;
-        }
-        /* 閉じるボタン（×）のスタイル */
-        .close-btn {
-            position: absolute;
-            top: 5px;
-            right: 5px;
-            width: 20px;
-            height: 20px;
-            line-height: 18px;
-            text-align: center;
-            background: #444;
-            color: #fff;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            transition: background 0.2s;
-        }
-
-        /* ボタンがアクティブな時の青枠スタイル */
-        .control-btn.active {
-            outline: 2px solid #00d4ff !important;
-            background-color: rgba(0, 212, 255, 0.2) !important;
-        }
-        
-        /* キャンパスめいっぱい表示用のクラス */
-        .video-window.full-canvas {
-            top: 0 !important;
-            left: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            z-index: 1; /* 通常は1 */
-        }
-        
-        /* 最背面ボタンが押された時のクラス */
-        .video-window.send-to-back {
-            z-index: 0 !important;
-        }
-        
-        .close-btn:hover {
-            background: #ff4444; /* ホバーで赤く光る */
+            position: absolute; top: 8px; right: 8px;
+            background: rgba(0,0,0,0.92); padding: 10px; border-radius: 6px;
+            display: none; z-index: 5000; font-size: 10px; width: 168px;
+            border: 1px solid #555; pointer-events: auto; box-sizing: border-box;
+            max-height: calc(100% - 16px); overflow-y: auto;
+            transition: opacity 0.5s ease, visibility 0.5s ease;
         }
         .video-window:hover .individual-config { display: block; }
-        .config-row { margin-bottom: 8px; border-bottom: 1px solid #333; padding-bottom: 4px; }
-        
-        .comment-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 100; overflow: hidden; }
-        .comment-text { position: absolute; white-space: nowrap; font-weight: 900; color: white; text-shadow: 2px 2px 2px #000; will-change: transform; }
-        .comment-text img { height: 1.2em; vertical-align: middle; } /* 絵文字サイズ調整 */
+        .video-window.interacting .individual-config { display: none !important; }
+        .individual-config::-webkit-scrollbar { width: 4px; }
+        .individual-config::-webkit-scrollbar-thumb { background: #444; }
+        .close-btn {
+            position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; line-height: 18px;
+            text-align: center; background: #444; color: #fff; border-radius: 4px; cursor: pointer;
+            font-size: 14px; transition: background 0.2s;
+        }
+        .close-btn:hover { background: #ff4444; }
+        .config-row { margin-bottom: 7px; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        .config-row:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .btn-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 18px; }
+        .slider { display: grid; grid-template-columns: 38px 1fr 26px; align-items: center; gap: 4px; margin: 2px 0; }
+        .slider input { width: 100%; margin: 0; }
+        .slider .val { text-align: right; color: #aaa; font-variant-numeric: tabular-nums; }
+        .checks { display: flex; gap: 8px; margin-bottom: 3px; }
+        .checks label { cursor: pointer; white-space: nowrap; }
+        .chat-status { color: #999; font-size: 9px; line-height: 1.4; word-break: break-all; }
 
-        button { cursor: pointer; border: none; font-weight: bold; border-radius: 3px; background: #444; color: #fff; padding: 2px 6px; }
-        .apply-btn { width: 100%; padding: 10px; background: var(--accent); color: #000; margin-top: 10px; }
-        
         .quality-btn {
-            background: #333;
-            color: #888;
-            font-size: 9px;
-            padding: 2px 5px;
-            border: 1px solid #444;
-            min-width: 35px; /* テキスト長が変わってもガタつかないように固定 */
-            transition: all 0.2s;
+            background: #333; color: #aaa; font-size: 11px; padding: 2px 0;
+            border: 1px solid #444; min-width: 26px; transition: all 0.2s;
         }
-        
-        /* ON状態：水色に光る */
-        .quality-btn.active {
-            background: #444;
-            color: var(--accent);
-            border-color: var(--accent);
-            box-shadow: 0 0 5px rgba(0, 212, 255, 0.3);
+        .quality-btn:hover { background: #777; color: #fff; }
+        .quality-btn.active { background: #444; color: var(--accent); border-color: var(--accent); box-shadow: 0 0 5px rgba(0, 212, 255, 0.3); }
+
+        /* ===== コメント ===== */
+        .comment-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 100; overflow: hidden; }
+        .comment-text {
+            position: absolute; left: 100%; white-space: nowrap; font-weight: 900; color: white; line-height: 1.2;
+            text-shadow: 1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;
+            will-change: transform;
         }
-        
-        button.quality-btn:hover {
-            background: #777;
+        .comment-text img { height: 1.15em; vertical-align: middle; }
+        .comment-text .c-author { font-size: 0.55em; font-weight: bold; opacity: 0.75; margin-right: 0.4em; vertical-align: middle; }
+        .comment-text .c-amount { font-size: 0.7em; background: rgba(0,0,0,0.45); border-radius: 4px; padding: 0 0.3em; margin-right: 0.3em; vertical-align: middle; }
+        .comment-text.is-member { color: #2ba640 !important; }
+        .comment-text.is-moderator { color: #5e84f1 !important; }
+        .comment-text.is-owner { color: #ffd600 !important; }
+        .comment-text.is-supa {
+            background: rgba(255, 215, 0, 0.3); border: 1px solid rgba(255, 215, 0, 0.5);
+            border-radius: 4px; padding: 0 8px;
         }
 
+        /* ===== その他 ===== */
+        #global-guard { position: fixed; inset: 0; z-index: 9500; display: none; background: transparent; }
         .snap-preview {
-            position: fixed;
-            background: rgba(0, 212, 255, 0.2); /* アクセントカラーの薄い色 */
-            border: 2px dashed var(--accent);
-            pointer-events: none;
-            z-index: 8500; /* ガードより手前、ウィンドウより奥 */
-            display: none;
-            transition: all 0.15s ease;
+            position: fixed; background: rgba(0, 212, 255, 0.2); border: 2px dashed var(--accent);
+            pointer-events: none; z-index: 9400; display: none; transition: all 0.15s ease;
         }
+        #toast-area { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 20000; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+        .toast { background: rgba(30,30,30,0.95); border: 1px solid #555; color: #eee; padding: 8px 16px; border-radius: 6px; font-size: 12px; transition: opacity 0.4s; }
 
-        
-        body.hide-ui, 
-        body.hide-ui * {
-            cursor: none !important;
+        body.hide-ui, body.hide-ui * { cursor: none !important; }
+        body.hide-ui #menu-trigger, body.hide-ui .individual-config, body.hide-ui .win-info {
+            opacity: 0 !important; visibility: hidden !important;
         }
-        
-        /* 自動非表示の対象に transition を追加して「ふっと消える」ようにする */
-        #menu-trigger, 
-        #sidebar.empty, 
-        .individual-config {
-            transition: opacity 0.5s ease, visibility 0.5s ease, transform 0.3s ease;
-        }
-        
-        /* UI隠蔽クラスがbodyに付いた時の挙動 */
-        body.hide-ui #menu-trigger,
-        body.hide-ui .individual-config {
-            opacity: 0 !important;
-            visibility: hidden !important;
-        }
-        
     </style>
 </head>
 <body>
 
 <div id="global-guard"></div>
 <div id="snap-preview" class="snap-preview"></div>
-    
+<div id="toast-area"></div>
+
 <div id="sidebar" class="empty">
     <div class="sidebar-content">
-        <div id="live-now-container" style="margin-top: 30px;">
-            <p style="font-size: 10px; color: var(--accent); letter-spacing: 1px; margin-bottom: 8px; border-left: 2px solid var(--accent); padding-left: 8px;">配信中（ホロライブ）</p>
-            <div id="hololive-live-list"></div>
+        <div class="sidebar-head">
+            <span class="app-title">HOLO STREAMER</span>
+            <span id="bridge-status" title="">チャット: 確認中…</span>
         </div>
-        <div id="live-innerurl" style="margin-top: 10px;">
-            <p style="font-size: 10px; color: var(--accent); letter-spacing: 1px; margin-bottom: 8px; border-left: 2px solid var(--accent); padding-left: 8px;">URLから直接アクセス</p>
-            <textarea id="url-list" placeholder="改行で複数登録可..."></textarea>
-            <button class="apply-btn" onclick="applyStreams()">キャンバスに展開</button>
-         </div>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="live">配信中<span class="count" id="count-live"></span></button>
+            <button class="tab" data-tab="upcoming">予定<span class="count" id="count-upcoming"></span></button>
+            <button class="tab" data-tab="archive">アーカイブ</button>
+            <button class="tab" data-tab="url">URL</button>
+        </div>
+
+        <!-- 配信中 -->
+        <div class="tab-panel active" data-panel="live">
+            <div class="toolbar">
+                <input type="search" class="filter-input" placeholder="名前・タイトルで絞り込み">
+                <button class="icon-btn refresh-btn" title="今すぐ更新">⟳</button>
+            </div>
+            <div class="muted-note" id="live-updated"></div>
+            <div class="list" id="hololive-live-list"></div>
+        </div>
+
+        <!-- 予定 -->
+        <div class="tab-panel" data-panel="upcoming">
+            <div class="toolbar">
+                <input type="search" class="filter-input" placeholder="名前・タイトルで絞り込み">
+                <button class="icon-btn refresh-btn" title="今すぐ更新">⟳</button>
+            </div>
+            <div class="list" id="upcoming-list"></div>
+        </div>
+
+        <!-- アーカイブ -->
+        <div class="tab-panel" data-panel="archive">
+            <div class="toolbar">
+                <select id="archive-channel"><option value="">すべてのメンバー</option></select>
+                <button class="icon-btn" id="archive-refresh" title="再読み込み">⟳</button>
+            </div>
+            <div class="toolbar">
+                <input type="search" class="filter-input" placeholder="表示中の一覧を絞り込み">
+            </div>
+            <div class="list" id="archive-list"></div>
+        </div>
+
+        <!-- URL -->
+        <div class="tab-panel" data-panel="url">
+            <textarea id="url-list" placeholder="YouTube の URL か動画ID（改行で複数）&#10;例: https://www.youtube.com/watch?v=xxxxxxxxxxx&amp;t=1h2m3s"></textarea>
+            <button class="apply-btn" id="apply-btn">キャンバスに展開</button>
+            <div class="help">
+                ライブ・アーカイブ・通常動画のどれでも開けます。<br>
+                <b>動画上の操作</b><br>
+                ドラッグ：移動（画面端で吸着） / 端をドラッグ：サイズ変更<br>
+                ホイール：音量 / 右クリック：最前面 / ダブルクリック：プレーヤー直接操作<br>
+                <b>キー（動画にマウスを乗せて）</b><br>
+                <kbd>Space</kbd> 再生/停止　<kbd>M</kbd> ミュート　<kbd>C</kbd> コメント<br>
+                <kbd>←</kbd><kbd>→</kbd> 10秒戻る/進む　<kbd>F</kbd> キャンバスいっぱい<br>
+                <kbd>T</kbd> 整列　<kbd>Esc</kbd> 直接操作を終了
+            </div>
+        </div>
+
+        <div class="sidebar-footer">
+            <button id="btn-tile" title="すべての動画を並べ直す（T）">▦ 整列</button>
+            <button id="btn-mute-all" title="すべてミュート／解除">🔇 全ミュート</button>
+            <button id="btn-fullscreen" title="ブラウザの全画面表示">⛶ 全画面</button>
+            <button id="btn-close-all" class="danger" title="すべての動画を閉じる">✕ すべて閉じる</button>
+        </div>
     </div>
 </div>
 
-<div id="menu-trigger" onclick="toggleSidebar()">
+<div id="menu-trigger" title="メニュー">
     <div class="bar"></div>
     <div class="bar"></div>
     <div class="bar"></div>
 </div>
 
-<div id="canvas" onclick="closeSidebarOnly(event)" ondblclick="handleCanvasDblClick(event)"></div>
+<div id="canvas"></div>
 
 <script>
-    console.log("System Initializing..."); // これがコンソールに出るか確認
-    let windowZIndex = 100;
-    let minZIndex = 100;
-    const guard = document.getElementById('global-guard');
+'use strict';
+console.log('[HSM] System Initializing...');
 
-    function handleCanvasDblClick(e) {
-        const sidebar = document.getElementById('sidebar');
-        const canvas = document.getElementById('canvas');
-        
-        // 1. サイドバーが表示されている場合（これはシングルクリックで閉じたい場合は別途検討が必要ですが、
-        //    誤作動防止を優先し、ここではダブルクリック時のみの判定とします）
-        if (sidebar && sidebar.classList.contains('active')) {
-            if (e.target.id === 'canvas') {
-                sidebar.classList.remove('active');
-                return; 
-            }
-        }
-    
-        // 2. 操作モード中、または「今モードを解除した直後」なら全画面をブロック
-        const isAnyInteracting = document.querySelector('.video-window.interacting') !== null;
-        const wasJustDeactivated = canvas.dataset.justDeactivated === "true";
-    
-        if (isAnyInteracting || wasJustDeactivated) {
-            console.log("[Holo-Relay] 操作モードまたは解除直後のため、全画面切り替えを抑制しました");
-            return; 
-        }
-    
-        // 3. 通常のキャンバスダブルクリック（全画面の切り替え）
-        if (e.target.id === 'canvas') {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(err => {
-                    console.log("Fullscreen Error:", err);
-                });
-            } else {
-                if (document.exitFullscreen) {
-                    document.exitFullscreen();
-                }
-            }
-        }
-    }
-    
-    function closeSidebarOnly(e) {
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar && sidebar.classList.contains('active') && e.target.id === 'canvas') {
-            sidebar.classList.remove('active');
-        }
-    }
+/* =========================================================
+ * 設定・ユーティリティ
+ * ======================================================= */
+const HOLODEX_API_KEY = '65f92c6d-c919-4861-a3a6-735a7290ec4a';
+const HOLODEX = 'https://holodex.net/api/v2';
+const LIVE_REFRESH_MS = 60 * 1000;
+const STORAGE_SESSION = 'hsm.session.v2';
+const STORAGE_DEFAULTS = 'hsm.defaults.v2';
+const STORAGE_UI = 'hsm.ui.v2';
 
-    function sendCommand(id, cmd, arg) {
-        const frame = document.querySelector(`[data-video-id="${id}"] iframe.main-video`);
-        if (frame) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: arg || [] }), '*');
-    }
-    
-    function toggleSidebar() {
-        const sidebar = document.getElementById('sidebar');
-        sidebar.classList.toggle('active');
-        // emptyクラスが付いていると消えない場合があるので、手動操作時は除去する
-        if (sidebar.classList.contains('active')) {
-            sidebar.classList.remove('empty');
-        }
-    }
-    
-    function applyStreams() {
-        const urlInput = document.getElementById('url-list').value;
-        const ids = urlInput.split(/\s+/).map(url => {
-            const m = url.match(/(?:v=|\/)([0-9A-Za-z_-]{11})/);
-            return m ? m[1] : null;
-        }).filter(id => id);
-    
-        // まだ画面に存在しない新しいIDだけを抽出
-        const newIds = ids.filter(id => !document.querySelector(`[data-video-id="${id}"]`));
-    
-        if (newIds.length > 0) {
-            // 新規分だけポーリング/タブ作成を依頼
-            window.postMessage({ type: "START_POLLING_REQUEST", videoIds: newIds }, "*");
-            newIds.forEach(id => {
-                window.postMessage({ type: "OPEN_SHADOW_TAB_REQUEST", videoId: id }, "*");
-            });
-    
-            // 画面作成
-            newIds.forEach((id, index) => {
-                const currentIndex = document.querySelectorAll('.video-window').length;
-                createVideoWindow(id, currentIndex);
-            });
-        }
-        updateStreamList();
-    }
+const DEFAULT_SETTINGS = {
+    volume: 50, muted: false,
+    show: true, showName: false,
+    size: 24, speed: 10, opacity: 60, delay: 0
+};
 
-    function togglePlay(id) {
-        const win = document.querySelector(`[data-video-id="${id}"]`);
-        const btn = win.querySelector('.play-pause-btn');
-        if (btn.innerText === '▶') {
-            sendCommand(id, 'playVideo');
-            btn.innerText = 'Ⅱ';
-        } else {
-            sendCommand(id, 'pauseVideo');
-            btn.innerText = '▶';
-        }
-    }
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-    function toggleHighQuality(id) {
-        const btn = document.getElementById(`hq-btn-${id}`);
-        if (!btn) return;
-    
-        const isCurrentlyAuto = !btn.classList.contains('active');
-    
-        if (isCurrentlyAuto) {
-            // --- High設定へ切り替え ---
-            sendCommand(id, 'setPlaybackQuality', ['highres']);
-            btn.classList.add('active');
-            btn.innerText = 'HQ'; // 表示テキスト
-            btn.title = "最高画質: ON (クリックでAutoへ)";
-        } else {
-            // --- Auto設定へ切り替え ---
-            sendCommand(id, 'setPlaybackQuality', ['default']);
-            btn.classList.remove('active');
-            btn.innerText = 'Auto'; // 表示をAutoに変えるとわかりやすいです
-            btn.title = "最高画質: OFF (クリックでHighへ)";
-        }
-    }
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 
-    // 画面サイズを切り替える関数
-    function toggleWindowSize(id) {
-        const win = document.querySelector(`[data-video-id="${id}"]`);
-        if (!win) return;
-    
-        const canvas = document.getElementById('canvas');
-        const sw = canvas.clientWidth;
-        const sh = canvas.clientHeight;
-    
-        // 現在の幅を取得（数値として比較するため parseInt）
-        const currentWidth = win.offsetWidth;
-    
-        // 「キャンバスいっぱい」の状態かどうかを判定
-        // 判定基準：現在の幅がキャンバス幅の 90% 以上なら「大」とみなす
-        const isLarge = currentWidth > sw * 0.9;
-    
-        if (isLarge) {
-            // 小画面にする（キャンバスの 1/4 サイズ）
-            win.style.width = (sw / 4) + 'px';
-            win.style.height = (sh / 4) + 'px';
-            // 中央付近に配置（任意）
-            win.style.left = (sw / 2 - sw / 16) + 'px';
-            win.style.top = (sh / 2 - sh / 16) + 'px';
-        } else {
-            // 大画面にする（キャンバスめいっぱい）
-            win.style.width = sw + 'px';
-            win.style.height = sh + 'px';
-            win.style.left = '0px';
-            win.style.top = '0px';
-            win.style.zIndex = windowZIndex++; // 最前面へ
-        }
-    }
+function loadJSON(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
+}
+function saveJSON(key, v) {
+    try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 容量超過などは無視 */ }
+}
 
-    // --- 新規：キャンパスめいっぱい表示の制御 ---
-    function toggleFullCanvas(id) {
-        const win = document.querySelector(`[data-video-id="${id}"]`);
-        const btn = document.getElementById(`full-canvas-btn-${id}`);
-        if (!win || !btn) return;
-    
-        const isFull = win.classList.toggle('full-canvas');
-        if (isFull) {
-            btn.classList.add('active');
-            win.style.zIndex = windowZIndex++; 
-        } else {
-            btn.classList.remove('active');
-        }
-    }
+function fmtDuration(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+function fmtClock(d) {
+    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function fmtDate(d) {
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 86400000);
+    if (d.toDateString() === today.toDateString()) return `今日 ${fmtClock(d)}`;
+    if (d.toDateString() === tomorrow.toDateString()) return `明日 ${fmtClock(d)}`;
+    return `${d.getMonth() + 1}/${d.getDate()} ${fmtClock(d)}`;
+}
+function fmtRelative(ms) {
+    const min = Math.round(Math.abs(ms) / 60000);
+    if (min < 60) return `${min}分`;
+    const h = Math.floor(min / 60);
+    return `${h}時間${min % 60 ? (min % 60) + '分' : ''}`;
+}
 
-    // --- 最背面に持っていく（常に現在の最背面より奥へ） ---
-    function sendToBack(id) {
-        const targetWin = document.querySelector(`[data-video-id="${id}"]`);
-        if (!targetWin) return;
-    
-        // 1. 全てのウィンドウを取得
-        const allWindows = document.querySelectorAll('.video-window');
-        
-        // 2. 他のすべてのウィンドウの zIndex を 1 増やす（相対的に対象を押し下げる）
-        allWindows.forEach(win => {
-            if (win !== targetWin) {
-                const currentZ = parseInt(win.style.zIndex) || 100;
-                win.style.zIndex = currentZ + 1;
-                
-                // 全体の最大値(windowZIndex)も更新しておく
-                if (currentZ + 1 >= windowZIndex) {
-                    windowZIndex = currentZ + 2;
-                }
+function toast(msg, ms = 2500) {
+    const area = $('#toast-area');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    area.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, ms);
+}
+
+// "1h2m3s" / "123" / "123s" → 秒
+function parseTimeParam(t) {
+    if (!t) return 0;
+    if (/^\d+$/.test(t)) return Number(t);
+    const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
+    if (!m) return 0;
+    return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+// URL / 動画ID → { id, start }
+function parseVideoInput(str) {
+    str = (str || '').trim();
+    if (!str) return null;
+    if (/^[0-9A-Za-z_-]{11}$/.test(str)) return { id: str, start: 0 };
+    let url;
+    try { url = new URL(/^https?:\/\//.test(str) ? str : 'https://' + str); } catch (e) { url = null; }
+    if (url) {
+        const start = parseTimeParam(url.searchParams.get('t') || url.searchParams.get('start'));
+        const v = url.searchParams.get('v');
+        if (v && /^[0-9A-Za-z_-]{11}$/.test(v)) return { id: v, start };
+        const m = url.pathname.match(/(?:^\/|\/(?:live|shorts|embed|watch|v|e)\/)([0-9A-Za-z_-]{11})(?:[/?#]|$)/);
+        if (m) return { id: m[1], start };
+    }
+    const m = str.match(/(?:v=|\/)([0-9A-Za-z_-]{11})(?![0-9A-Za-z_-])/);
+    return m ? { id: m[1], start: 0 } : null;
+}
+
+/* =========================================================
+ * 拡張機能（Chat Bridge）との通信
+ * ======================================================= */
+const Bridge = {
+    available: false,
+    version: null,
+    _seq: 0,
+    _pending: new Map(),
+    _readyResolve: null,
+    ready: null,
+
+    init() {
+        this.ready = new Promise(res => { this._readyResolve = res; });
+        window.addEventListener('message', (e) => {
+            if (e.source !== window || !e.data || typeof e.data !== 'object') return;
+            const d = e.data;
+            if (d.hsm === 'res' && this._pending.has(d.id)) {
+                const p = this._pending.get(d.id);
+                this._pending.delete(d.id);
+                clearTimeout(p.timer);
+                p.resolve(d.res);
+            } else if (d.hsm === 'ready' && !this.available) {
+                this._detect();
             }
         });
-    
-        // 3. 対象のウィンドウを現在の最小値（最背面）に固定する
-        targetWin.style.zIndex = minZIndex;
-    
-        console.log(`[Holo-Relay] Window ${id} is now at the back (zIndex: ${targetWin.style.zIndex})`);
-    }
-    
-    // --- 新規：最背面送りの制御 ---
-    function toggleSendToBack(id) {
-        const win = document.querySelector(`[data-video-id="${id}"]`);
-        const btn = document.getElementById(`back-layer-btn-${id}`);
-        if (!win || !btn) return;
-    
-        const isBack = win.classList.toggle('send-to-back');
-        
-        if (isBack) {
-            btn.classList.add('active');
-            win.style.zIndex = 0; // z-indexを物理的に下げる
-        } else {
-            btn.classList.remove('active');
-            win.style.zIndex = windowZIndex++; // 通常のレイヤーに戻す
-        }
-    }
-    
-    // --- 共通：操作開始時に大画面を解除する関数 ---
-    function deactivateFullCanvas(win) {
-        if (win.classList.contains('full-canvas')) {
-            win.classList.remove('full-canvas');
-            const id = win.dataset.videoId;
-            const btn = document.getElementById(`full-canvas-btn-${id}`);
-            if (btn) btn.classList.remove('active');
-        }
-    }
+        this._detect();
+        // 拡張機能がなければ一定時間で諦める（ある場合は Service Worker の起動を待つ）
+        setTimeout(() => { if (!document.documentElement.dataset.hsmBridge) this._finish(false); }, 1500);
+        setTimeout(() => this._finish(false), 8000);
+    },
 
-    function createVideoWindow(id, index) {
-        const win = document.createElement('div');
-        win.className = 'video-window';
-        win.dataset.videoId = id.trim();
-        
-        // 初期配置の計算
-        win.style.left = (120 + (index % 3) * 60) + 'px';
-        win.style.top = (120 + Math.floor(index / 3) * 60) + 'px';
-        
-        // zIndexの管理（未定義の場合は1から開始）
-        if (typeof windowZIndex === 'undefined') window = 100; 
-        win.style.zIndex = windowZIndex++;
-    
-        win.innerHTML = `
-            <div class="individual-config">
-                <div class="close-btn" onclick="removeStream('${id}')" title="配信を閉じる">×</div>
-                
-                <div class="config-row" style="margin-top: 15px;"> 
-                    <div style="display:flex; gap:5px; margin-bottom:5px;">
-                        <button id="hq-btn-${id}" class="quality-btn active" onclick="toggleHighQuality('${id}')" title="最高画質: ON">HQ</button>
-                        <button id="full-canvas-btn-${id}" class="quality-btn" onclick="toggleFullCanvas('${id}')" title="キャンパスめいっぱい">▭</button>
-                        <button class="quality-btn" onclick="sendToBack('${id}')" title="最背面に移動">▼</button>
-                    </div>
-                    音量 <input type="range" class="cfg-volume" min="0" max="100" value="50" oninput="sendCommand('${id}', 'setVolume', [this.value])" style="width:70px">
-                </div>
-                <div class="config-row">
-                    <label><input type="checkbox" class="cfg-show" checked> コメント表示</label><br>
-                    サイズ <input type="range" class="cfg-size" min="10" max="60" value="24" style="width:100%"><br>
-                    速度 <input type="range" class="cfg-speed" min="1" max="20" value="10" style="width:100%"><br>
-                    透明度 <input type="range" class="cfg-opacity" min="0" max="100" value="60" style="width:100%">
-                </div>
-            </div>
-            <div class="video-content">
-                <div class="drag-overlay"></div>
-                <iframe class="main-video" 
-                    src="https://www.youtube.com/embed/${id}?autoplay=1&enablejsapi=1&rel=0" 
-                    allow="autoplay; encrypted-media;">
-                </iframe>
-                <div class="comment-canvas"></div>
-            </div>
-        `;
-    
-        // 外部依存変数のチェック（guard要素がない場合のフォールバック）
-        const dragGuard = document.getElementById('guard') || { style: {} };
-        const preview = document.getElementById('snap-preview') || { style: {} };
-    
-        let isResizing = false;
-        let currentHandle = '';
-    
-        // --- リサイズ判定 ---
-        win.onmousemove = (e) => {
-            if (e.target.closest('.individual-config')) {
-                win.style.cursor = 'default';
-                return;
-            }
-            
-            if (win.classList.contains('interacting') || isResizing) return;
-            
-            const rect = win.getBoundingClientRect();
-            const hit = 5; // ★ここを25から5に変更（境界線から5px以内のみ反応）
-            let cursor = '';
-            
-            const isTop = (e.clientY - rect.top < hit);
-            const isBottom = (rect.bottom - e.clientY < hit);
-            const isLeft = (e.clientX - rect.left < hit);
-            const isRight = (rect.right - e.clientX < hit);
-            
-            if (isTop) cursor += 'n';
-            else if (isBottom) cursor += 's';
-            
-            if (isLeft) cursor += 'w';
-            else if (isRight) cursor += 'e';
-            
-            if (cursor) {
-                win.style.cursor = cursor + '-resize';
-                currentHandle = cursor;
-            } else {
-                win.style.cursor = 'move'; 
-                currentHandle = '';
-            }
-        };
-    
-        // --- リサイズ実行 ---
-        win.onmousedown = (e) => {
-            if (win.style.cursor.includes('resize')) {
-                deactivateFullCanvas(win);
-                isResizing = true;
-                dragGuard.style.display = 'block';
-                dragGuard.style.cursor = win.style.cursor;
-                win.classList.add('moving');
-    
-                const startW = win.offsetWidth;
-                const startH = win.offsetHeight;
-                const startX = e.clientX;
-                const startY = e.clientY;
-                const startL = win.offsetLeft;
-                const startT = win.offsetTop;
-    
-                const onMove = (ev) => {
-                    if (currentHandle.includes('e')) win.style.width = Math.max(200, startW + (ev.clientX - startX)) + 'px';
-                    if (currentHandle.includes('s')) win.style.height = Math.max(120, startH + (ev.clientY - startY)) + 'px';
-                    if (currentHandle.includes('w')) {
-                        const newW = Math.max(200, startW - (ev.clientX - startX));
-                        win.style.left = (startL + startW - newW) + 'px';
-                        win.style.width = newW + 'px';
-                    }
-                    if (currentHandle.includes('n')) {
-                        const newH = Math.max(120, startH - (ev.clientY - startY));
-                        win.style.top = (startT + startH - newH) + 'px';
-                        win.style.height = newH + 'px';
-                    }
-                };
-    
-                const onUp = () => {
-                    isResizing = false;
-                    dragGuard.style.display = 'none';
-                    win.classList.remove('moving');
-                    document.removeEventListener('mousemove', onMove);
-                    document.removeEventListener('mouseup', onUp);
-                };
-                document.addEventListener('mousemove', onMove);
-                document.addEventListener('mouseup', onUp);
-                e.preventDefault();
-            }
-        };
-    
-        // --- ドラッグ & スナップ ---
-        const overlay = win.querySelector('.drag-overlay');
-        overlay.onmousedown = (e) => {
-            if (win.style.cursor.includes('resize') || e.target.closest('.individual-config')) return;
-            if (isResizing || win.classList.contains('interacting')) return;
-
-            deactivateFullCanvas(win);
-            win.classList.add('moving');
-            win.style.zIndex = windowZIndex++;
-            dragGuard.style.display = 'block';
-            dragGuard.style.cursor = 'move';
-    
-            let shiftX = e.clientX - win.getBoundingClientRect().left;
-            let shiftY = e.clientY - win.getBoundingClientRect().top;
-    
-            const onMove = (ev) => {
-                win.style.left = ev.pageX - shiftX + 'px';
-                win.style.top = ev.pageY - shiftY + 'px';
-            
-                const snapRange = 100;
-                const sw = window.innerWidth;
-                const sh = window.innerHeight;
-                const x = ev.clientX;
-                const y = ev.clientY;
-            
-                let preRect = null;
-                if (x < snapRange && y < snapRange) preRect = {l:0, t:0, w:sw/2, h:sh/2};
-                else if (x > sw - snapRange && y < snapRange) preRect = {l:sw/2, t:0, w:sw/2, h:sh/2};
-                else if (x < snapRange && y > sh - snapRange) preRect = {l:0, t:sh/2, w:sw/2, h:sh/2};
-                else if (x > sw - snapRange && y > sh - snapRange) preRect = {l:sw/2, t:sh/2, w:sw/2, h:sh/2};
-                else if (x < snapRange) preRect = {l:0, t:0, w:sw/2, h:sh};
-                else if (x > sw - snapRange) preRect = {l:sw/2, t:0, w:sw/2, h:sh};
-                else if (y < snapRange) preRect = {l:0, t:0, w:sw, h:sh/2};
-                else if (y > sh - snapRange) preRect = {l:0, t:sh/2, w:sw, h:sh/2};
-            
-                if (preRect && preview.style) {
-                    preview.style.display = 'block';
-                    preview.style.left = preRect.l + 'px';
-                    preview.style.top = preRect.t + 'px';
-                    preview.style.width = preRect.w + 'px';
-                    preview.style.height = preRect.h + 'px';
-                } else if (preview.style) {
-                    preview.style.display = 'none';
-                }
-            };
-    
-            const onUp = (ev) => {
-                if (preview.style) preview.style.display = 'none';
-                win.classList.remove('moving');
-                dragGuard.style.display = 'none';
-                document.removeEventListener('mousemove', onMove);
-                document.removeEventListener('mouseup', onUp);
-    
-                const snapRange = 100;
-                const sw = window.innerWidth;
-                const sh = window.innerHeight;
-                const x = ev.clientX;
-                const y = ev.clientY;
-    
-                const snap = (l, t, w, h) => {
-                    win.style.left = l + 'px'; win.style.top = t + 'px';
-                    win.style.width = w + 'px'; win.style.height = h + 'px';
-                };
-    
-                if (x < snapRange && y < snapRange) snap(0, 0, sw/2, sh/2);
-                else if (x > sw - snapRange && y < snapRange) snap(sw/2, 0, sw/2, sh/2);
-                else if (x < snapRange && y > sh - snapRange) snap(0, sh/2, sw/2, sh/2);
-                else if (x > sw - snapRange && y > sh - snapRange) snap(sw/2, sh/2, sw/2, sh/2);
-                else if (x < snapRange) snap(0, 0, sw/2, sh);
-                else if (x > sw - snapRange) snap(sw/2, 0, sw/2, sh);
-                else if (y < snapRange) snap(0, 0, sw, sh/2);
-                else if (y > sh - snapRange) snap(0, sh/2, sw, sh/2);
-            };
-    
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
-        };
-    
-        // --- 各種イベント設定 ---
-        
-        // ダブルクリック：操作モード
-        overlay.ondblclick = () => {
-            win.classList.add('interacting');
-            
-            // このウィンドウ内にあるコントロールパネルを探して非表示にする
-            const mainPanel = win.querySelector('.individual-config');
-            if (mainPanel) {
-                mainPanel.style.setProperty('display', 'none', 'important');
-            }
-            
-            // 視覚的に切り替わったことを示す
-            win.style.outline = "3px solid #ff0055";
-        };
-        
-        // モード解除
-        window.addEventListener('mousedown', (e) => {
-            if (win.classList.contains('interacting')) {
-                if (!win.contains(e.target)) {
-                    // 【重要】解除する瞬間に一時的なフラグを canvas に付与する
-                    const canvasEl = document.getElementById('canvas');
-                    canvasEl.dataset.justDeactivated = "true";
-                    
-                    // 0.3秒後にフラグを消す（クリックイベント完了を待つ）
-                    setTimeout(() => {
-                        delete canvasEl.dataset.justDeactivated;
-                    }, 300);
-
-                    win.classList.remove('interacting');
-                    win.style.outline = "none";
-                    
-                    const mainPanel = win.querySelector('.individual-config');
-                    if (mainPanel) {
-                        mainPanel.style.display = ''; 
-                    }
-                }
-            }
-        }, true); // Captureフェーズで実行
-    
-        // 右クリック：最前面へ（ブラウザメニュー禁止）
-        win.oncontextmenu = (e) => {
-            e.preventDefault(); 
-            win.style.zIndex = windowZIndex++; // これで背面から復帰できる
-        };
-
-        // --- 追加：ホイール操作による音量調節 ---
-        overlay.onwheel = (e) => {
-            // 操作モード（interacting）の時は標準の挙動を優先するためスキップ
-            if (win.classList.contains('interacting')) return;
-            
-            e.preventDefault(); // ブラウザ全体のスクロールを防止
-
-            // 現在の音量スライダー（input[type="range"]）を取得
-            const volumeInput = win.querySelector('input[type="range"]');
-            let currentVolume = parseInt(volumeInput.value);
-
-            // スクロール方向に応じて音量を増減（e.deltaYが正なら下スクロール＝音量ダウン）
-            // 1目盛りずつ細かく調整
-            const step = 2; 
-            if (e.deltaY > 0) {
-                currentVolume = Math.max(0, currentVolume - step);
-            } else {
-                currentVolume = Math.min(100, currentVolume + step);
-            }
-
-            // UIのスライダーを更新
-            volumeInput.value = currentVolume;
-            // 実際の動画音量を更新
-            sendCommand(id, 'setVolume', [currentVolume]);
-
-            // オプション：音量が変わったことをコンソールや一時的な表示で出すと親切です
-            console.log(`[Holo-Relay] Volume for ${id}: ${currentVolume}%`);
-        };
-        
-        // iframeの読み込み完了時
-        const iframe = win.querySelector('iframe');
-        iframe.onload = () => {
-            setTimeout(() => {
-                // ミュート解除コマンドを送信
-                sendCommand(id, 'unMute');
-                sendCommand(id, 'setVolume', [50]); // 初期音量を50に設定
-    
-                const hqBtn = win.querySelector('.quality-btn');
-                if (hqBtn && hqBtn.classList.contains('active')) {
-                    sendCommand(id, 'setPlaybackQuality', ['highres']);
-                }
-            }, 2000); 
-        };
-    
-        document.getElementById('canvas').appendChild(win);
-    }
-
-    // 個別に動画を追加する関数（カードクリック時に呼ばれる）
-    function addStream(id) {
-        if (document.querySelector(`[data-video-id="${id}"]`)) return;
-        
-        // サイドバーの「empty」状態を解除
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar) sidebar.classList.remove('empty');
-    
-        // 既存の作成関数を流用（indexは現在のウィンドウ数にする）
-        const currentIndex = document.querySelectorAll('.video-window').length;
-        createVideoWindow(id, currentIndex);
-        updateStreamList();
-    
-        // 拡張機能へポーリング開始を通知
-        window.postMessage({ 
-            type: "START_POLLING_REQUEST", 
-            videoIds: [id] 
-        }, "*");
-    }
-    
-    // Holodex APIから配信中データを取得して表示
-    async function updateHoloLiveStatus() {
-        const listContainer = document.getElementById('hololive-live-list');
-        const API_KEY = '65f92c6d-c919-4861-a3a6-735a7290ec4a'; 
-        const url = 'https://holodex.net/api/v2/live?org=Hololive&status=live&type=stream';
-    
+    async _detect() {
+        if (!document.documentElement.dataset.hsmBridge || this._detecting) return;
+        this._detecting = true;
         try {
-            const response = await fetch(url, {
-                method: 'GET',
-                headers: { 'X-APIKEY': API_KEY, 'Content-Type': 'application/json' }
-            });
-    
-            const rawData = await response.json();
-            listContainer.innerHTML = '';
-    
-            // フィルタリング（Hololiveのみ、かつホロスターズ除外）
-            const data = rawData.filter(v => {
-                if (!v.channel || v.channel.org !== "Hololive") return false;
-                const suborg = v.channel.suborg ? v.channel.suborg.toUpperCase() : "";
-                return !suborg.includes("HOLOSTARS");
-            });
-    
-            if (data.length === 0) {
-                listContainer.innerHTML = '<p style="font-size: 10px; color: #666; text-align: center; padding: 10px;">現在配信中の公式メンバーはいません</p>';
-                return;
-            }
-    
-            // 重複排除
-            const uniqueData = Array.from(new Map(data.map(item => [item.channel.id, item])).values());
-    
-            uniqueData.forEach(video => {
-                const card = document.createElement('div');
-                card.className = 'live-card';
-                
-                const channelName = video.channel.name.replace(/Ch\.|- /gi, '').trim();
-                // サムネイルURL（YouTubeの標準形式）
-                const thumbUrl = `https://img.youtube.com/vi/${video.id}/mqdefault.jpg`;
-    
-                card.innerHTML = `
-                    <img src="${thumbUrl}" class="live-thumb" alt="thumbnail">
-                    <div class="live-card-info">
-                        <div class="live-card-channel">${channelName}</div>
-                        <div class="live-card-title">${video.title}</div>
-                    </div>
-                `;
-                
-                // クリックイベント
-                card.onclick = () => addStream(video.id);
-                
-                listContainer.appendChild(card);
-            });
-    
-        } catch (error) {
-            console.error('API Error:', error);
-            listContainer.innerHTML = '<p style="color:red; font-size:10px;">API取得エラー</p>';
-        }
-    }
-    
-    // ページ読み込み時に実行
-    updateHoloLiveStatus();
-    // 2分ごとにリストを自動更新
-    setInterval(updateHoloLiveStatus, 120000);
+            const r = await this.request({ op: 'hello' }, 3000, true);
+            if (r && r.version) { this.version = r.version; this._finish(true); return; }
+        } catch (e) { /* 応答なし */ }
+        this._detecting = false;
+    },
 
-    function updateStreamList() {
-        // コンテナの存在チェックをより柔軟にする
-        const list = document.getElementById('stream-list');
-        if (!list) return; // stream-list 自体がない場合は何もしない
-    
-        list.innerHTML = '';
-        const windows = document.querySelectorAll('.video-window');
-        
-        windows.forEach(win => {
-            const id = win.dataset.videoId;
-            const item = document.createElement('div');
-            item.className = 'stream-item';
-            item.style.padding = '10px';
-            item.innerHTML = `
-                <span style="color:var(--accent)">ID: ${id.substring(0,8)}</span>
-                <button onclick="removeStream('${id}')" style="padding: 2px 8px; cursor:pointer;">削除</button>
-            `;
-            list.appendChild(item);
+    _finish(ok) {
+        if (this._done) return;
+        this._done = true;
+        this.available = ok;
+        updateBridgeStatus();
+        this._readyResolve(ok);
+    },
+
+    request(msg, timeoutMs = 20000, force = false) {
+        if (!this.available && !force) return Promise.reject(new Error('拡張機能が見つかりません'));
+        return new Promise((resolve, reject) => {
+            const id = ++this._seq;
+            const timer = setTimeout(() => {
+                this._pending.delete(id);
+                reject(new Error('拡張機能からの応答がありません'));
+            }, timeoutMs);
+            this._pending.set(id, { resolve, reject, timer });
+            window.postMessage({ hsm: 'req', id, msg }, '*');
         });
-    
-        // サイドバーの empty クラス制御
-        const sidebar = document.getElementById('sidebar');
-        if (sidebar) {
-            if (windows.length === 0) {
-                sidebar.classList.add('empty');
-            } else {
-                sidebar.classList.remove('empty');
-            }
-        }
     }
-    
-    function removeStream(id) {
-        const target = document.querySelector(`[data-video-id="${id}"]`);
-        if (target) {
-            target.remove();
-            updateStreamList(); // リストを再描画
-        }
-    }
+};
 
-    function removeStream(id) {
-        const target = document.querySelector(`[data-video-id="${id}"]`);
-        if (target) {
-            target.remove();
-            
-            // --- 追加：拡張機能に停止を依頼 ---
-            window.postMessage({
-                type: "REMOVE_STREAM_REQUEST",
-                videoId: id
-            }, "*");
-            
-            const sidebar = document.getElementById('sidebar');
-            if (sidebar && document.querySelectorAll('.video-window').length === 0) {
-                sidebar.classList.add('empty');
-            }
-            updateStreamList();
-        }
+function updateBridgeStatus() {
+    const el = $('#bridge-status');
+    if (Bridge.available) {
+        el.textContent = `チャット: 接続中 v${Bridge.version}`;
+        el.className = 'ok';
+        el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
+    } else {
+        el.textContent = 'チャット: 新拡張なし';
+        el.className = 'warn';
+        el.title = 'HoloStreamManager Chat Bridge（リポジトリの extension フォルダ）が見つかりません。\n' +
+            '旧拡張機能が入っていればライブのコメントのみ表示されます。\nアーカイブのコメントには新しい拡張機能が必要です。';
     }
+}
 
-    // リサイズ追従用の変数
-    let lastWindowWidth = window.innerWidth;
-    let lastWindowHeight = window.innerHeight;
-    
-    window.addEventListener('resize', () => {
-        const newWidth = window.innerWidth;
-        const newHeight = window.innerHeight;
-    
-        // 倍率を計算
-        const scaleX = newWidth / lastWindowWidth;
-        const scaleY = newHeight / lastWindowHeight;
-    
-        // 全ての動画ウィンドウを走査して位置とサイズを更新
-        document.querySelectorAll('.video-window').forEach(win => {
-            const rect = win.getBoundingClientRect();
-    
-            // 新しい位置とサイズを計算
-            const nextLeft = rect.left * scaleX;
-            const nextTop = rect.top * scaleY;
-            const nextWidth = rect.width * scaleX;
-            const nextHeight = rect.height * scaleY;
-    
-            // 最小サイズ（200x120）を下回らないように適用
-            win.style.left = nextLeft + 'px';
-            win.style.top = nextTop + 'px';
-            win.style.width = Math.max(200, nextWidth) + 'px';
-            win.style.height = Math.max(120, nextHeight) + 'px';
-        });
-    
-        // 現在のサイズを保存
-        lastWindowWidth = newWidth;
-        lastWindowHeight = newHeight;
+/* =========================================================
+ * YouTube IFrame Player API
+ * ======================================================= */
+let ytApiPromise = null;
+function loadYouTubeAPI() {
+    if (ytApiPromise) return ytApiPromise;
+    ytApiPromise = new Promise((resolve) => {
+        if (window.YT && window.YT.Player) return resolve(window.YT);
+        const prev = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
+        const s = document.createElement('script');
+        s.src = 'https://www.youtube.com/iframe_api';
+        document.head.appendChild(s);
     });
+    return ytApiPromise;
+}
 
-   window.addEventListener("message", (event) => {
-        // 1. YouTube Player API からのメッセージ（再生時間の同期）
-        try {
-            if (typeof event.data === 'string') {
-                const msg = JSON.parse(event.data);
-                if (msg.event === 'infoDelivery' && msg.info) {
-                    const frames = document.querySelectorAll('iframe.main-video');
-                    frames.forEach(frame => {
-                        if (frame.contentWindow === event.source) {
-                            const win = frame.closest('.video-window');
-                            if (win && msg.info.currentTime !== undefined) {
-                                window.postMessage({
-                                    type: "SYNC_TIME_REQUEST",
-                                    videoId: win.dataset.videoId,
-                                    time: msg.info.currentTime
-                                }, "*");
-                            }
-                        }
-                    });
-                }
-            }
-        } catch (e) {
-            // JSONパースエラー等は無視
-        }
-    
-        // 2. 拡張機能からのコメント受信（複数配信・装飾対応版）
-        if (event.data && event.data.type === "FROM_EXTENSION") {
-            // データを取り出す（ネストの深さに対応）
-            let payload = event.data.data;
-            if (payload && payload.data) payload = payload.data;
-    
-            // videoId を取得（トリムして確実に比較）
-            const targetId = (payload.videoId || payload.id || "").trim();
-            if (!targetId) return;
-    
-            // 特定の配信ウィンドウを検索
-            const targetWin = document.querySelector(`.video-window[data-video-id="${targetId}"]`);
-            if (!targetWin) return;
-    
-            const canvas = targetWin.querySelector('.comment-canvas');
-            const showChecked = targetWin.querySelector('.cfg-show')?.checked;
-    
-            if (showChecked && canvas) {
-                const el = document.createElement('div');
-                el.className = 'comment-text';
-                
-                // --- メンバー・スパチャ判定の統合 ---
-                // メンバー判定
-                if (payload.type === 'member' || payload.isMember) {
-                    el.classList.add('is-member');
-                }
-                // スーパーチャット判定
-                if (payload.type === 'super-chat' || (payload.amount && payload.amount !== "")) {
-                    el.classList.add('is-supa');
-                }
-    
-                // テキストの設定
-                el.innerHTML = payload.text || "";
-                
-                // そのウィンドウ専用の設定値を取得
-                const size = parseInt(targetWin.querySelector('.cfg-size')?.value) || 24;
-                const speedValue = parseInt(targetWin.querySelector('.cfg-speed')?.value) || 10;
-                const opacityValue = parseInt(targetWin.querySelector('.cfg-opacity')?.value) || 80;
-                const duration = (22 - speedValue) * 800;
-    
-                // スタイル適用
-                el.style.fontSize = size + 'px';
-                el.style.opacity = opacityValue / 100;
-                el.style.top = (Math.floor(Math.random() * 85)) + '%';
-                el.style.position = 'absolute';
-                el.style.left = '100%';
-                el.style.whiteSpace = 'nowrap';
-                el.style.willChange = 'transform';
-                
-                // DOMに追加
-                canvas.appendChild(el);
-    
-                // アニメーション実行
-                const startTime = performance.now();
-                const canvasWidth = canvas.offsetWidth;
-                // 要素の幅を計算（offsetWidthが0の場合は文字数から概算）
-                const elWidth = el.offsetWidth || (size * (el.innerText.length || 1));
-                const distance = canvasWidth + elWidth;
-    
-                function animate(time) {
-                    const elapsed = time - startTime;
-                    const progress = elapsed / duration;
-    
-                    if (progress >= 1) {
-                        el.remove();
-                        return;
-                    }
-    
-                    const currentPos = -(distance * progress);
-                    el.style.transform = `translateX(${currentPos}px)`;
-    
-                    if (el.parentNode) {
-                        requestAnimationFrame(animate);
-                    }
-                }
-                requestAnimationFrame(animate);
-            }
-        }
-    });
-    
-    // --- 追加：アーカイブ配信の再生同期処理（2秒おき） ---
-    setInterval(() => {
-        document.querySelectorAll('.video-window').forEach(win => {
-            const videoId = win.dataset.videoId;
-            const frame = win.querySelector('iframe.main-video');
-            // 必要に応じて拡張機能側へポーリング要求を送るなどの拡張が可能
-        });
-    }, 2000);
+/* =========================================================
+ * ウィンドウ管理
+ * ======================================================= */
+const canvasEl = $('#canvas');
+const guard = $('#global-guard');
+const snapPreview = $('#snap-preview');
+const streams = new Map();   // videoId → state
+let zOrder = [];             // 背面 → 前面 の videoId 配列
+let needsUnmuteOnGesture = false;
+let hoveredId = null;
 
-    // --- UI自動非表示ロジック ---
-    let uiTimeout;
-    const UI_HIDE_TIME = 3000;
-    
-    function resetUITimer() {
-        document.body.classList.remove('hide-ui');
-        
-        // UIが表示されている間は iframe を操作できるようにする
-        document.querySelectorAll('.video-window').forEach(win => {
-            win.style.pointerEvents = 'auto';
-        });
-        
-        clearTimeout(uiTimeout);
-        
-        const isSidebarActive = document.getElementById('sidebar').classList.contains('active');
-        const isInteracting = document.querySelector('.video-window.interacting') !== null;
-        
-        if (!isSidebarActive && !isInteracting) {
-            uiTimeout = setTimeout(() => {
-                document.body.classList.add('hide-ui');
-                
-                // UIが消えている間、iframeへのマウスイベントを遮断して
-                // bodyの cursor: none を確実に効かせる（クリックで再表示されるように）
-                document.querySelectorAll('.video-window').forEach(win => {
-                    // 操作モードでない時のみ、マウスイベントを一時的に無効化
-                    if(!win.classList.contains('interacting')) {
-                        win.style.pointerEvents = 'none';
-                    }
-                });
-            }, UI_HIDE_TIME);
-        }
+function applyZOrder() {
+    zOrder = zOrder.filter(id => streams.has(id));
+    zOrder.forEach((id, i) => { streams.get(id).el.style.zIndex = String(10 + i); });
+}
+function bringToFront(id) {
+    zOrder = zOrder.filter(x => x !== id);
+    zOrder.push(id);
+    applyZOrder();
+}
+function sendToBack(id) {
+    zOrder = zOrder.filter(x => x !== id);
+    zOrder.unshift(id);
+    applyZOrder();
+    toast('最背面に移動しました（右クリックで最前面に戻せます）', 1800);
+}
+
+function canvasSize() {
+    return { w: canvasEl.clientWidth, h: canvasEl.clientHeight };
+}
+
+function flashWindow(id) {
+    const st = streams.get(id);
+    if (!st) return;
+    bringToFront(id);
+    st.el.classList.add('flash');
+    setTimeout(() => st.el.classList.remove('flash'), 600);
+}
+
+function showOSD(st, text) {
+    const osd = $('.osd', st.el);
+    osd.textContent = text;
+    osd.classList.add('show');
+    clearTimeout(st.osdTimer);
+    st.osdTimer = setTimeout(() => osd.classList.remove('show'), 900);
+}
+
+function setChatStatus(st, chipText, chipClass, statusText) {
+    const chip = $('.chip', st.el);
+    if (chipText != null) { chip.textContent = chipText; chip.className = 'chip ' + (chipClass || ''); }
+    if (statusText != null) $('.chat-status', st.el).textContent = statusText;
+}
+
+function setTitle(st, title, channel) {
+    if (title) st.title = title;
+    if (channel) st.channel = channel;
+    const t = [st.channel, st.title].filter(Boolean).join(' / ');
+    $('.win-title', st.el).textContent = t || st.id;
+    st.el.title = '';
+}
+
+function addStream(id, opts = {}) {
+    id = (id || '').trim();
+    if (!id) return;
+    if (streams.has(id)) { flashWindow(id); return; }
+    createVideoWindow(id, opts);
+    onStreamsChanged();
+}
+
+function createVideoWindow(id, opts = {}) {
+    const defaults = Object.assign({}, DEFAULT_SETTINGS, loadJSON(STORAGE_DEFAULTS, {}));
+    const settings = Object.assign({}, defaults, opts.settings || {});
+    const index = streams.size;
+
+    const win = document.createElement('div');
+    win.className = 'video-window';
+    win.dataset.videoId = id;
+
+    const { w: cw, h: ch } = canvasSize();
+    if (opts.rect) {
+        win.style.left = (opts.rect.l * cw) + 'px';
+        win.style.top = (opts.rect.t * ch) + 'px';
+        win.style.width = (opts.rect.w * cw) + 'px';
+        win.style.height = (opts.rect.h * ch) + 'px';
+    } else {
+        win.style.left = Math.min(cw - 200, 120 + (index % 4) * 60 + Math.floor(index / 4) * 20) + 'px';
+        win.style.top = Math.min(ch - 120, 120 + (index % 4) * 40) + 'px';
     }
-    
-    // マウス移動、クリック、キー入力でタイマーをリセット
-    window.addEventListener('mousemove', resetUITimer);
-    window.addEventListener('mousedown', resetUITimer);
-    window.addEventListener('keydown', resetUITimer);
-    
-    // 初回実行
-    resetUITimer();
-    
-    // サイドバーの開閉時にも状態をチェックするように toggleSidebar を微調整
-    const originalToggleSidebar = toggleSidebar;
-    toggleSidebar = function() {
-        originalToggleSidebar();
-        resetUITimer();
+    if (opts.full) win.classList.add('full-canvas');
+
+    win.innerHTML = `
+        <div class="win-info"><span class="chip">…</span><span class="win-title"></span></div>
+        <div class="individual-config">
+            <div class="close-btn" data-act="close" title="配信を閉じる">×</div>
+            <div class="config-row">
+                <div class="btn-row">
+                    <button class="quality-btn" data-act="mute" title="ミュート (M)">🔊</button>
+                    <button class="quality-btn" data-act="solo" title="この動画だけ音を出す">🎧</button>
+                    <button class="quality-btn" data-act="full" title="キャンバスいっぱい (F)">▭</button>
+                    <button class="quality-btn" data-act="back" title="最背面に移動">▼</button>
+                    <button class="quality-btn" data-act="reload-chat" title="コメント取得をやり直す">⟳</button>
+                </div>
+                <div class="slider" style="margin-top:6px">音量 <input type="range" data-key="volume" min="0" max="100"><span class="val"></span></div>
+            </div>
+            <div class="config-row">
+                <div class="checks">
+                    <label><input type="checkbox" data-key="show"> コメント</label>
+                    <label><input type="checkbox" data-key="showName"> 名前</label>
+                </div>
+                <div class="slider">サイズ <input type="range" data-key="size" min="10" max="60"><span class="val"></span></div>
+                <div class="slider">速度 <input type="range" data-key="speed" min="1" max="20"><span class="val"></span></div>
+                <div class="slider">透明度 <input type="range" data-key="opacity" min="0" max="100"><span class="val"></span></div>
+                <div class="slider" title="コメントを表示するタイミングを遅らせる（秒）。マイナスで早める。">遅延 <input type="range" data-key="delay" min="-5" max="15" step="0.5"><span class="val"></span></div>
+            </div>
+            <div class="config-row"><div class="chat-status">準備中…</div></div>
+        </div>
+        <div class="video-content">
+            <div class="player-host"><div class="player-slot"></div></div>
+            <div class="drag-overlay"></div>
+            <div class="comment-canvas"></div>
+            <div class="osd"></div>
+        </div>
+    `;
+
+    const st = {
+        id, el: win, settings, player: null, playerReady: false, chat: null,
+        title: opts.title || '', channel: opts.channel || '', kind: opts.kind || '',
+        lanes: [], startAt: opts.start || 0
     };
-    
+    streams.set(id, st);
+    zOrder.push(id);
+    canvasEl.appendChild(win);
+    applyZOrder();
+    setTitle(st);
+    setChatStatus(st, opts.kind === 'live' ? 'LIVE' : (opts.kind === 'archive' ? 'アーカイブ' : '…'),
+        opts.kind === 'live' ? 'live' : (opts.kind === 'archive' ? 'replay' : ''), null);
+
+    bindPanel(st);
+    bindWindowMouse(st);
+    createPlayer(st, !!opts.restoring);
+
+    st.chat = new ChatSession(st);
+    st.chat.start();
+    return st;
+}
+
+function createPlayer(st, restoring) {
+    const slot = $('.player-slot', st.el);
+    const startMuted = st.settings.muted || (restoring && !(navigator.userActivation && navigator.userActivation.hasBeenActive));
+    if (restoring && !st.settings.muted && startMuted) needsUnmuteOnGesture = true;
+
+    loadYouTubeAPI().then((YT) => {
+        if (!streams.has(st.id)) return;
+        const vars = { autoplay: 1, rel: 0, playsinline: 1, mute: startMuted ? 1 : 0 };
+        if (st.startAt > 0) vars.start = Math.floor(st.startAt);
+        if (location.protocol.startsWith('http')) vars.origin = location.origin;
+        st.player = new YT.Player(slot, {
+            videoId: st.id,
+            width: '100%', height: '100%',
+            playerVars: vars,
+            events: {
+                onReady: () => {
+                    st.playerReady = true;
+                    try {
+                        st.player.setVolume(st.settings.volume);
+                        if (!startMuted) st.player.unMute();
+                        st.player.playVideo();
+                    } catch (e) { /* 無視 */ }
+                    if (!st.title) {
+                        try {
+                            const d = st.player.getVideoData();
+                            if (d) setTitle(st, d.title, d.author);
+                        } catch (e) { /* 無視 */ }
+                    }
+                    refreshPanel(st);
+                },
+                onError: (e) => {
+                    const codes = { 2: '動画IDが不正です', 5: '再生エラー', 100: '動画が見つかりません（非公開・削除）', 101: '埋め込み再生が許可されていません', 150: '埋め込み再生が許可されていません' };
+                    toast(`${st.title || st.id}: ${codes[e.data] || '再生エラー'}`, 4000);
+                }
+            }
+        });
+    });
+}
+
+function isMuted(st) {
+    if (st.playerReady) { try { return st.player.isMuted(); } catch (e) { /* 無視 */ } }
+    return !!st.settings.muted;
+}
+
+function setMuted(st, muted) {
+    st.settings.muted = muted;
+    if (st.playerReady) { try { muted ? st.player.mute() : st.player.unMute(); } catch (e) { /* 無視 */ } }
+    refreshPanel(st);
+    scheduleSave();
+}
+
+function setVolume(st, vol) {
+    st.settings.volume = clamp(Math.round(vol), 0, 100);
+    if (st.playerReady) {
+        try {
+            st.player.setVolume(st.settings.volume);
+            if (st.settings.volume > 0 && st.player.isMuted() && !st.settings.muted) st.player.unMute();
+        } catch (e) { /* 無視 */ }
+    }
+    refreshPanel(st);
+    scheduleSave();
+}
+
+function refreshPanel(st) {
+    const panel = $('.individual-config', st.el);
+    $$('input[data-key]', panel).forEach(inp => {
+        const k = inp.dataset.key;
+        if (inp.type === 'checkbox') inp.checked = !!st.settings[k];
+        else inp.value = st.settings[k];
+        const val = inp.parentElement.querySelector('.val');
+        if (val) val.textContent = k === 'delay' ? (st.settings[k] > 0 ? '+' : '') + st.settings[k] : st.settings[k];
+    });
+    const muted = isMuted(st);
+    const muteBtn = $('[data-act="mute"]', panel);
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteBtn.classList.toggle('active', muted);
+    $('[data-act="full"]', panel).classList.toggle('active', st.el.classList.contains('full-canvas'));
+}
+
+function bindPanel(st) {
+    const panel = $('.individual-config', st.el);
+    refreshPanel(st);
+
+    panel.addEventListener('mousedown', e => e.stopPropagation());
+    panel.addEventListener('dblclick', e => e.stopPropagation());
+    panel.addEventListener('wheel', e => e.stopPropagation());
+
+    panel.addEventListener('input', (e) => {
+        const k = e.target.dataset.key;
+        if (!k) return;
+        if (e.target.type === 'checkbox') st.settings[k] = e.target.checked;
+        else st.settings[k] = Number(e.target.value);
+        if (k === 'volume') { setVolume(st, st.settings.volume); }
+        if (k === 'show' && !st.settings.show) $('.comment-canvas', st.el).innerHTML = '';
+        refreshPanel(st);
+        rememberDefaults(st);
+        scheduleSave();
+    });
+
+    panel.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-act]') && e.target.closest('[data-act]').dataset.act;
+        if (!act) return;
+        switch (act) {
+            case 'close': removeStream(st.id); break;
+            case 'mute': setMuted(st, !isMuted(st)); break;
+            case 'solo': soloAudio(st.id); break;
+            case 'full': toggleFullCanvas(st.id); break;
+            case 'back': sendToBack(st.id); break;
+            case 'reload-chat': st.chat.restart(); toast('コメントの取得をやり直します', 1500); break;
+        }
+    });
+}
+
+// 新しく開く動画は、最後に触ったコメント設定を引き継ぐ
+function rememberDefaults(st) {
+    const { show, showName, size, speed, opacity, delay, volume } = st.settings;
+    saveJSON(STORAGE_DEFAULTS, { show, showName, size, speed, opacity, delay, volume });
+}
+
+function soloAudio(id) {
+    streams.forEach(st => setMuted(st, st.id !== id));
+    toast('この動画だけ音を出します', 1500);
+}
+
+function toggleFullCanvas(id) {
+    const st = streams.get(id);
+    if (!st) return;
+    const isFull = st.el.classList.toggle('full-canvas');
+    if (isFull) bringToFront(id);
+    refreshPanel(st);
+    scheduleSave();
+}
+
+function deactivateFullCanvas(st) {
+    if (!st.el.classList.contains('full-canvas')) return;
+    // 解除時は今の見た目の位置・大きさのまま移動・リサイズに入れるようにする
+    const r = st.el.getBoundingClientRect();
+    const c = canvasEl.getBoundingClientRect();
+    st.el.classList.add('moving');
+    st.el.classList.remove('full-canvas');
+    st.el.style.left = (r.left - c.left) + 'px';
+    st.el.style.top = (r.top - c.top) + 'px';
+    st.el.style.width = r.width + 'px';
+    st.el.style.height = r.height + 'px';
+    refreshPanel(st);
+}
+
+function snapRectAt(x, y) {
+    const snapRange = 100;
+    const { w: sw, h: sh } = canvasSize();
+    if (x < snapRange && y < snapRange) return { l: 0, t: 0, w: sw / 2, h: sh / 2 };
+    if (x > sw - snapRange && y < snapRange) return { l: sw / 2, t: 0, w: sw / 2, h: sh / 2 };
+    if (x < snapRange && y > sh - snapRange) return { l: 0, t: sh / 2, w: sw / 2, h: sh / 2 };
+    if (x > sw - snapRange && y > sh - snapRange) return { l: sw / 2, t: sh / 2, w: sw / 2, h: sh / 2 };
+    if (x < snapRange) return { l: 0, t: 0, w: sw / 2, h: sh };
+    if (x > sw - snapRange) return { l: sw / 2, t: 0, w: sw / 2, h: sh };
+    if (y < snapRange) return { l: 0, t: 0, w: sw, h: sh / 2 };
+    if (y > sh - snapRange) return { l: 0, t: sh / 2, w: sw, h: sh / 2 };
+    return null;
+}
+
+function bindWindowMouse(st) {
+    const win = st.el;
+    const overlay = $('.drag-overlay', win);
+    let isResizing = false;
+    let currentHandle = '';
+
+    win.addEventListener('mouseenter', () => { hoveredId = st.id; });
+    win.addEventListener('mouseleave', () => { if (hoveredId === st.id) hoveredId = null; });
+
+    // --- リサイズ判定（端から 6px） ---
+    win.addEventListener('mousemove', (e) => {
+        if (e.target.closest('.individual-config')) { win.style.cursor = 'default'; currentHandle = ''; return; }
+        if (win.classList.contains('interacting') || isResizing) return;
+        const rect = win.getBoundingClientRect();
+        const hit = 6;
+        let cursor = '';
+        if (e.clientY - rect.top < hit) cursor += 'n';
+        else if (rect.bottom - e.clientY < hit) cursor += 's';
+        if (e.clientX - rect.left < hit) cursor += 'w';
+        else if (rect.right - e.clientX < hit) cursor += 'e';
+        currentHandle = cursor;
+        win.style.cursor = cursor ? cursor + '-resize' : 'move';
+    });
+
+    // --- リサイズ実行 ---
+    win.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || !currentHandle || win.classList.contains('interacting')) return;
+        if (e.target.closest('.individual-config')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        deactivateFullCanvas(st);
+        isResizing = true;
+        guard.style.display = 'block';
+        guard.style.cursor = win.style.cursor;
+        win.classList.add('moving');
+        bringToFront(st.id);
+
+        const startW = win.offsetWidth, startH = win.offsetHeight;
+        const startX = e.clientX, startY = e.clientY;
+        const startL = win.offsetLeft, startT = win.offsetTop;
+        const handle = currentHandle;
+
+        const onMove = (ev) => {
+            if (handle.includes('e')) win.style.width = Math.max(200, startW + (ev.clientX - startX)) + 'px';
+            if (handle.includes('s')) win.style.height = Math.max(120, startH + (ev.clientY - startY)) + 'px';
+            if (handle.includes('w')) {
+                const newW = Math.max(200, startW - (ev.clientX - startX));
+                win.style.left = (startL + startW - newW) + 'px';
+                win.style.width = newW + 'px';
+            }
+            if (handle.includes('n')) {
+                const newH = Math.max(120, startH - (ev.clientY - startY));
+                win.style.top = (startT + startH - newH) + 'px';
+                win.style.height = newH + 'px';
+            }
+        };
+        const onUp = () => {
+            isResizing = false;
+            guard.style.display = 'none';
+            win.classList.remove('moving');
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            scheduleSave();
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    });
+
+    // --- ドラッグ & スナップ ---
+    overlay.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || currentHandle || isResizing || win.classList.contains('interacting')) return;
+        e.preventDefault();
+        deactivateFullCanvas(st);
+        win.classList.add('moving');
+        bringToFront(st.id);
+        guard.style.display = 'block';
+        guard.style.cursor = 'move';
+
+        const r = win.getBoundingClientRect();
+        const c = canvasEl.getBoundingClientRect();
+        const shiftX = e.clientX - r.left, shiftY = e.clientY - r.top;
+        let moved = false;
+
+        const onMove = (ev) => {
+            moved = true;
+            win.style.left = (ev.clientX - c.left - shiftX) + 'px';
+            win.style.top = (ev.clientY - c.top - shiftY) + 'px';
+            const pre = snapRectAt(ev.clientX - c.left, ev.clientY - c.top);
+            if (pre) {
+                Object.assign(snapPreview.style, { display: 'block', left: pre.l + 'px', top: pre.t + 'px', width: pre.w + 'px', height: pre.h + 'px' });
+            } else {
+                snapPreview.style.display = 'none';
+            }
+        };
+        const onUp = (ev) => {
+            snapPreview.style.display = 'none';
+            win.classList.remove('moving');
+            guard.style.display = 'none';
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            if (moved) {
+                const pre = snapRectAt(ev.clientX - c.left, ev.clientY - c.top);
+                if (pre) {
+                    Object.assign(win.style, { left: pre.l + 'px', top: pre.t + 'px', width: pre.w + 'px', height: pre.h + 'px' });
+                }
+                scheduleSave();
+            }
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    });
+
+    // ダブルクリック：プレーヤー直接操作モード
+    overlay.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        win.classList.add('interacting');
+        win.style.cursor = 'default';
+        resetUITimer();
+    });
+
+    // 右クリック：最前面へ
+    win.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        bringToFront(st.id);
+    });
+
+    // ホイール：音量
+    overlay.addEventListener('wheel', (e) => {
+        if (win.classList.contains('interacting')) return;
+        e.preventDefault();
+        const step = 2;
+        const next = st.settings.volume + (e.deltaY > 0 ? -step : step);
+        if (isMuted(st) && e.deltaY < 0) setMuted(st, false);
+        setVolume(st, next);
+        showOSD(st, `🔊 ${st.settings.volume}`);
+    }, { passive: false });
+}
+
+// 直接操作モードの解除（ウィンドウの外を押したら）
+window.addEventListener('mousedown', (e) => {
+    $$('.video-window.interacting').forEach(win => {
+        if (!win.contains(e.target)) {
+            exitInteracting(win);
+            // 解除の直後のダブルクリックで全画面にならないようにする
+            canvasEl.dataset.justDeactivated = 'true';
+            setTimeout(() => { delete canvasEl.dataset.justDeactivated; }, 400);
+        }
+    });
+}, true);
+
+function exitInteracting(win) {
+    win.classList.remove('interacting');
+    resetUITimer();
+}
+
+function removeStream(id) {
+    const st = streams.get(id);
+    if (!st) return;
+    if (st.chat) st.chat.stop();
+    try { if (st.player && st.player.destroy) st.player.destroy(); } catch (e) { /* 無視 */ }
+    st.el.remove();
+    streams.delete(id);
+    zOrder = zOrder.filter(x => x !== id);
+    if (!Bridge.available) window.postMessage({ type: 'REMOVE_STREAM_REQUEST', videoId: id }, '*');
+    onStreamsChanged();
+}
+
+function onStreamsChanged() {
+    const sidebar = $('#sidebar');
+    if (streams.size === 0) sidebar.classList.add('empty');
+    else sidebar.classList.remove('empty');
+    markOpenedCards();
+    scheduleSave();
+}
+
+// 全ウィンドウをタイル状に並べる（16:9 の表示面積が最大になる列数を選ぶ）
+function tileWindows() {
+    const ids = zOrder.filter(id => streams.has(id));
+    const n = ids.length;
+    if (!n) return;
+    const { w: W, h: H } = canvasSize();
+    let best = { cols: 1, area: 0 };
+    for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const cw = W / cols, ch = H / rows;
+        const vw = Math.min(cw, ch * 16 / 9);
+        const area = vw * (vw * 9 / 16);
+        if (area > best.area) best = { cols, area };
+    }
+    const cols = best.cols, rows = Math.ceil(n / cols);
+    const cw = W / cols, ch = H / rows;
+    ids.forEach((id, i) => {
+        const st = streams.get(id);
+        st.el.classList.remove('full-canvas');
+        const r = Math.floor(i / cols), c = i % cols;
+        // 最終行が埋まらない場合は中央寄せ
+        const inRow = (r === rows - 1) ? n - cols * (rows - 1) : cols;
+        const offset = (cols - inRow) * cw / 2;
+        Object.assign(st.el.style, {
+            left: (offset + c * cw) + 'px', top: (r * ch) + 'px',
+            width: cw + 'px', height: ch + 'px'
+        });
+        refreshPanel(st);
+    });
+    scheduleSave();
+}
+
+function muteAllToggle() {
+    const anyUnmuted = Array.from(streams.values()).some(st => !isMuted(st));
+    streams.forEach(st => setMuted(st, anyUnmuted));
+    toast(anyUnmuted ? 'すべてミュートしました' : 'ミュートを解除しました', 1500);
+}
+
+function closeAll() {
+    if (!streams.size) return;
+    if (!confirm(`表示中の ${streams.size} 件をすべて閉じますか？`)) return;
+    Array.from(streams.keys()).forEach(removeStream);
+}
+
+function toggleBrowserFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen();
+}
+
+// ブラウザのサイズ変更に追従
+let lastCanvasW = canvasEl.clientWidth, lastCanvasH = canvasEl.clientHeight;
+window.addEventListener('resize', () => {
+    const { w, h } = canvasSize();
+    if (!lastCanvasW || !lastCanvasH) { lastCanvasW = w; lastCanvasH = h; return; }
+    const sx = w / lastCanvasW, sy = h / lastCanvasH;
+    streams.forEach(st => {
+        const el = st.el;
+        el.classList.add('moving');
+        el.style.left = (el.offsetLeft * sx) + 'px';
+        el.style.top = (el.offsetTop * sy) + 'px';
+        el.style.width = Math.max(200, el.offsetWidth * sx) + 'px';
+        el.style.height = Math.max(120, el.offsetHeight * sy) + 'px';
+        requestAnimationFrame(() => el.classList.remove('moving'));
+    });
+    lastCanvasW = w; lastCanvasH = h;
+    scheduleSave();
+});
+
+/* =========================================================
+ * コメント描画
+ * ======================================================= */
+const MAX_COMMENTS_PER_WINDOW = 150;
+
+function buildCommentEl(item, st) {
+    const el = document.createElement('div');
+    el.className = 'comment-text';
+    if (item.isMember) el.classList.add('is-member');
+    if (item.isModerator) el.classList.add('is-moderator');
+    if (item.isOwner) el.classList.add('is-owner');
+    const paid = item.type === 'paid' || item.type === 'sticker';
+    if (paid) {
+        el.classList.add('is-supa');
+        if (item.color) { el.style.background = item.color.replace(/[\d.]+\)$/, '0.55)'); el.style.borderColor = item.color; }
+    }
+    if (st.settings.showName && item.author) {
+        const a = document.createElement('span');
+        a.className = 'c-author';
+        a.textContent = item.author;
+        el.appendChild(a);
+    }
+    if (item.amount) {
+        const a = document.createElement('span');
+        a.className = 'c-amount';
+        a.textContent = item.amount;
+        el.appendChild(a);
+    }
+    for (const r of item.runs || []) {
+        if (r.t === 'emoji' && /^https:\/\//.test(r.url)) {
+            const img = document.createElement('img');
+            img.src = r.url;
+            img.alt = r.alt || '';
+            img.referrerPolicy = 'no-referrer';
+            el.appendChild(img);
+        } else if (r.text) {
+            el.appendChild(document.createTextNode(r.text));
+        }
+    }
+    return el;
+}
+
+// 旧拡張機能から届く HTML を、文字と画像だけに絞って組み立てる
+function buildLegacyCommentEl(payload) {
+    const el = document.createElement('div');
+    el.className = 'comment-text';
+    if (payload.type === 'member' || payload.isMember) el.classList.add('is-member');
+    if (payload.type === 'super-chat' || payload.amount) el.classList.add('is-supa');
+    const tpl = document.createElement('template');
+    tpl.innerHTML = payload.text || '';
+    const walk = (node) => {
+        node.childNodes.forEach(n => {
+            if (n.nodeType === Node.TEXT_NODE) el.appendChild(document.createTextNode(n.textContent));
+            else if (n.nodeName === 'IMG' && /^https:\/\//.test(n.getAttribute('src') || '')) {
+                const img = document.createElement('img');
+                img.src = n.getAttribute('src');
+                img.alt = n.getAttribute('alt') || '';
+                el.appendChild(img);
+            } else if (n.nodeType === Node.ELEMENT_NODE) walk(n);
+        });
+    };
+    walk(tpl.content);
+    return el;
+}
+
+function emitComment(st, el, important, retry = 0) {
+    if (!st.settings.show || !streams.has(st.id)) return;
+    const canvas = $('.comment-canvas', st.el);
+    if (canvas.childElementCount >= MAX_COMMENTS_PER_WINDOW && !important) return;
+
+    const size = st.settings.size;
+    el.style.fontSize = size + 'px';
+    el.style.opacity = String(st.settings.opacity / 100);
+    el.style.top = '0px';
+    el.style.visibility = 'hidden';
+    canvas.appendChild(el);
+
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    const w = el.offsetWidth || size * 8;
+    let duration = (22 - st.settings.speed) * 800;
+    if (important) duration *= 1.3;
+    const v = (W + w) / duration;
+    const now = performance.now();
+
+    // レーン割り当て（追い越し・重なりを避ける）
+    const laneH = Math.ceil(size * 1.3);
+    const laneCount = Math.max(1, Math.floor((H - 4) / laneH));
+    if (st.lanes.length !== laneCount) st.lanes = new Array(laneCount).fill(null);
+    let lane = -1, fallback = 0, fallbackClear = Infinity;
+    for (let i = 0; i < laneCount; i++) {
+        const L = st.lanes[i];
+        if (!L) { lane = i; break; }
+        const tailClear = L.t + (L.w + size) / L.v;      // 前のコメントの末尾が画面に入りきる時刻
+        const noCatchUp = now + W / v >= L.t + L.dur;    // 前のコメントが消える前に追いつかない
+        if (now >= tailClear && noCatchUp) { lane = i; break; }
+        if (tailClear < fallbackClear) { fallbackClear = tailClear; fallback = i; }
+    }
+    if (lane < 0) {
+        // 空きレーンがなければ、少し待って空いたところに流す（待ちすぎるものは捨てる）
+        const wait = Math.max(50, fallbackClear - now);
+        el.remove();
+        if (retry < 4 && (important || wait < 1500)) {
+            setTimeout(() => emitComment(st, el, important, retry + 1), wait + 30);
+            return;
+        }
+        if (!important) return;
+        canvas.appendChild(el);
+        lane = fallback;
+    }
+    st.lanes[lane] = { t: now, w, v, dur: duration };
+
+    el.style.top = (lane * laneH + 2) + 'px';
+    el.style.visibility = '';
+    const anim = el.animate(
+        [{ transform: 'translateX(0)' }, { transform: `translateX(${-(W + w)}px)` }],
+        { duration, easing: 'linear' }
+    );
+    anim.onfinish = () => el.remove();
+    anim.oncancel = () => el.remove();
+}
+
+/* =========================================================
+ * チャット取得（ライブ／アーカイブ）
+ * ======================================================= */
+class ChatSession {
+    constructor(st) {
+        this.st = st;
+        this.gen = 0;
+        this.stopped = false;
+        this.seen = new Set();
+    }
+
+    stop() {
+        this.stopped = true;
+        this.gen++;
+        clearInterval(this.timer);
+        clearTimeout(this.retryTimer);
+        this.pendingTimeouts && this.pendingTimeouts.forEach(clearTimeout);
+    }
+
+    restart() {
+        this.stop();
+        $('.comment-canvas', this.st.el).innerHTML = '';
+        const s = new ChatSession(this.st);
+        this.st.chat = s;
+        s.start();
+    }
+
+    status(chip, cls, text) { if (!this.stopped) setChatStatus(this.st, chip, cls, text); }
+
+    async start() {
+        const ok = await Bridge.ready;
+        if (this.stopped) return;
+        if (!ok) return this.startLegacy();
+
+        this.status(null, null, 'チャットを準備中…');
+        let r;
+        try {
+            r = await Bridge.request({ op: 'init', videoId: this.st.id }, 30000);
+        } catch (e) {
+            r = { error: e.message };
+        }
+        if (this.stopped) return;
+        if (!r || r.error) {
+            this.status(null, null, `チャット取得エラー: ${(r && r.error) || '不明'}（30秒後に再試行）`);
+            this.retryTimer = setTimeout(() => this.restart(), 30000);
+            return;
+        }
+        if (r.meta && (r.meta.title || r.meta.author)) setTitle(this.st, this.st.title || r.meta.title, this.st.channel || r.meta.author);
+        this.client = r.client;
+        this.initCont = r.continuation;
+        this.mode = r.mode;
+
+        if (r.mode === 'live') {
+            this.status('LIVE', 'live', r.meta && r.meta.isUpcoming ? '待機所のチャットを表示中' : 'ライブチャットを表示中');
+            this.liveLoop();
+        } else if (r.mode === 'replay') {
+            this.status('アーカイブ', 'replay', 'チャットリプレイを表示中（再生位置に同期）');
+            this.replay = { buf: [], end: 0, next: null, ended: false, fetching: false, lastT: null, cooldownUntil: 0 };
+            this.timer = setInterval(() => this.replayTick(), 250);
+        } else {
+            const isVideo = r.meta && !r.meta.isLiveContent;
+            this.status(isVideo ? '動画' : 'コメントなし', 'none', r.reason || 'チャットがありません');
+        }
+    }
+
+    // ---- ライブ ----
+    async liveLoop() {
+        let cont = this.initCont;
+        let errors = 0;
+        let first = true;
+        this.pendingTimeouts = new Set();
+        const myGen = this.gen;
+        while (!this.stopped && myGen === this.gen) {
+            let wait = 2000;
+            try {
+                const r = await Bridge.request({ op: 'live', client: this.client, continuation: cont }, 20000);
+                if (this.stopped || myGen !== this.gen) return;
+                if (!r || r.error) throw new Error((r && r.error) || '不明なエラー');
+                errors = 0;
+                const fresh = (r.items || []).filter(it => !it.id || !this.seen.has(it.id));
+                fresh.forEach(it => it.id && this.seen.add(it.id));
+                if (this.seen.size > 5000) this.seen = new Set(Array.from(this.seen).slice(-2000));
+
+                wait = clamp(r.timeoutMs || 2000, 1500, 2500);
+                // 最初のまとまりは過去ログなので、最後の数件だけ流す
+                const show = first ? fresh.slice(-5) : fresh;
+                first = false;
+                const delayMs = this.st.settings.delay * 1000;
+                show.forEach((it, i) => {
+                    const at = Math.max(0, delayMs + (i * wait) / Math.max(1, show.length));
+                    const t = setTimeout(() => {
+                        this.pendingTimeouts.delete(t);
+                        emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text');
+                    }, at);
+                    this.pendingTimeouts.add(t);
+                });
+
+                if (r.ended || !r.continuation) {
+                    this.status('配信終了', 'none', 'ライブチャットが終了しました（⟳ でアーカイブとして再取得できます）');
+                    return;
+                }
+                cont = r.continuation;
+            } catch (e) {
+                errors++;
+                this.status(null, null, `チャット取得エラー（${errors}回目）: ${e.message}`);
+                if (errors >= 5) {
+                    this.retryTimer = setTimeout(() => this.restart(), 15000);
+                    return;
+                }
+                wait = 3000 * errors;
+            }
+            await sleep(wait);
+            if (errors === 0 && !this.stopped) this.status(null, null, 'ライブチャットを表示中');
+        }
+    }
+
+    // ---- アーカイブ（再生位置に同期） ----
+    currentTimeMs() {
+        const p = this.st.player;
+        if (!this.st.playerReady || !p || !p.getCurrentTime) return null;
+        try { return p.getCurrentTime() * 1000 - this.st.settings.delay * 1000; } catch (e) { return null; }
+    }
+
+    replayTick() {
+        if (this.stopped) return;
+        const R = this.replay;
+        const t = this.currentTimeMs();
+        if (t == null) return;
+        let state = -1;
+        try { state = this.st.player.getPlayerState(); } catch (e) { /* 無視 */ }
+
+        if (R.lastT == null || t < R.lastT - 500 || t > R.lastT + 4000) {
+            // 初回・シーク：その位置から取り直す
+            R.lastT = t;
+            this.replaySeek(t);
+            return;
+        }
+
+        if (state === 1) {
+            const due = [];
+            let keep = 0;
+            for (const it of R.buf) {
+                if (it.offsetMs <= R.lastT) continue;
+                if (it.offsetMs <= t) due.push(it);
+                else break;
+            }
+            // 溜まりすぎた場合は直近のものと重要なものだけ
+            const list = due.length > 40 ? due.filter((it, i) => it.type !== 'text' || i >= due.length - 40) : due;
+            const span = Math.max(1, t - R.lastT);
+            list.forEach(it => {
+                const lag = clamp(it.offsetMs - R.lastT, 0, span);
+                setTimeout(() => emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text'), lag);
+            });
+            keep = R.buf.findIndex(it => it.offsetMs > t - 2000);
+            if (keep > 0) R.buf.splice(0, keep);
+        }
+        R.lastT = t;
+
+        if (!R.fetching && !R.ended && R.end < t + 20000 && Date.now() > R.cooldownUntil) {
+            this.replayFetch(R.next || this.initCont, Math.max(R.end, t), this.gen);
+        }
+    }
+
+    replaySeek(t) {
+        const R = this.replay;
+        this.gen++;
+        R.buf = [];
+        R.next = null;
+        R.ended = false;
+        R.end = t;
+        R.fetching = false;
+        this.seen.clear();
+        this.replayFetch(this.initCont, t, this.gen);
+    }
+
+    async replayFetch(cont, offsetMs, myGen) {
+        const R = this.replay;
+        R.fetching = true;
+        let r;
+        try {
+            r = await Bridge.request({ op: 'replay', client: this.client, continuation: cont, offsetMs }, 20000);
+        } catch (e) {
+            r = { error: e.message };
+        }
+        if (this.stopped || myGen !== this.gen) return;
+        R.fetching = false;
+        if (!r || r.error) {
+            R.cooldownUntil = Date.now() + 5000;
+            this.status(null, null, `チャットリプレイ取得エラー: ${(r && r.error) || '不明'}（再試行します）`);
+            return;
+        }
+        let maxOff = R.end, added = 0;
+        for (const it of r.items || []) {
+            const key = it.id || `${it.offsetMs}:${it.author}`;
+            if (this.seen.has(key)) continue;
+            this.seen.add(key);
+            R.buf.push(it);
+            added++;
+            if (it.offsetMs > maxOff) maxOff = it.offsetMs;
+        }
+        R.buf.sort((a, b) => a.offsetMs - b.offsetMs);
+        // チャットがない区間でも先へ進めるようにする
+        R.end = added ? maxOff : Math.max(R.end, offsetMs) + 15000;
+        R.next = r.continuation || null;
+        R.ended = !r.continuation;
+        this.status(null, null, R.ended ? 'チャットリプレイ：最後まで読み込みました' : 'チャットリプレイを表示中（再生位置に同期）');
+    }
+
+    // ---- 旧拡張機能（ライブのみ） ----
+    startLegacy() {
+        this.mode = 'legacy';
+        window.postMessage({ type: 'START_POLLING_REQUEST', videoIds: [this.st.id] }, '*');
+        window.postMessage({ type: 'OPEN_SHADOW_TAB_REQUEST', videoId: this.st.id }, '*');
+        this.status(null, null, '新しい拡張機能が見つかりません。旧拡張機能があればライブのコメントのみ表示します。');
+        this.timer = setInterval(() => {
+            const p = this.st.player;
+            if (!this.st.playerReady || !p) return;
+            try {
+                window.postMessage({ type: 'SYNC_TIME_REQUEST', videoId: this.st.id, time: p.getCurrentTime() }, '*');
+            } catch (e) { /* 無視 */ }
+        }, 2000);
+    }
+}
+
+// 旧拡張機能からのコメント受信（新しい拡張機能がない場合のみ）
+window.addEventListener('message', (event) => {
+    if (Bridge.available || !event.data || event.data.type !== 'FROM_EXTENSION') return;
+    let payload = event.data.data;
+    if (payload && payload.data) payload = payload.data;
+    if (!payload) return;
+    const targetId = String(payload.videoId || payload.id || '').trim();
+    const st = streams.get(targetId);
+    if (!st) return;
+    emitComment(st, buildLegacyCommentEl(payload), !!payload.amount);
+});
+
+/* =========================================================
+ * Holodex（配信中・予定・アーカイブ一覧）
+ * ======================================================= */
+async function holodex(path) {
+    const res = await fetch(HOLODEX + path, { headers: { 'X-APIKEY': HOLODEX_API_KEY } });
+    if (!res.ok) throw new Error(`Holodex HTTP ${res.status}`);
+    return res.json();
+}
+
+function isHolostars(v) {
+    const ch = v.channel || {};
+    return /HOLOSTARS/i.test(ch.suborg || '') || /HOLOSTARS/i.test(ch.name || '');
+}
+function cleanChannelName(name) {
+    return (name || '').replace(/\s*Ch\.\s*/gi, ' ').replace(/\s+-\s+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const listState = {
+    live: [], upcoming: [], archive: [],
+    archiveOffset: 0, archiveHasMore: true, archiveLoading: false,
+    lastLiveFetch: 0, liveLoading: false
+};
+
+async function updateHoloLiveStatus(force) {
+    if (listState.liveLoading) return;
+    if (!force && Date.now() - listState.lastLiveFetch < 15000) return;
+    listState.liveLoading = true;
+    $$('[data-panel="live"] .refresh-btn, [data-panel="upcoming"] .refresh-btn').forEach(b => b.classList.add('spinning'));
+    try {
+        const raw = await holodex('/live?org=Hololive&type=stream&max_upcoming_hours=48&limit=200');
+        const now = Date.now();
+        const vids = raw.filter(v => v.channel && v.channel.org === 'Hololive' && !isHolostars(v));
+        // 同じ配信が重複して返る場合があるので動画IDで重複排除（チャンネル単位ではしない）
+        const uniq = Array.from(new Map(vids.map(v => [v.id, v])).values());
+        listState.live = uniq.filter(v => v.status === 'live')
+            .sort((a, b) => (b.live_viewers || 0) - (a.live_viewers || 0));
+        listState.upcoming = uniq.filter(v => v.status === 'upcoming' &&
+                new Date(v.start_scheduled).getTime() > now - 2 * 3600 * 1000)
+            .sort((a, b) => new Date(a.start_scheduled) - new Date(b.start_scheduled));
+        listState.lastLiveFetch = now;
+        listState.liveError = null;
+        $('#live-updated').textContent = `最終更新 ${fmtClock(new Date())}:${String(new Date().getSeconds()).padStart(2, '0')}（1分ごとに自動更新）`;
+    } catch (e) {
+        console.error('[HSM] Holodex error:', e);
+        listState.liveError = e.message;
+        $('#live-updated').textContent = `更新に失敗しました（${e.message}）`;
+    } finally {
+        listState.liveLoading = false;
+        $$('.refresh-btn').forEach(b => b.classList.remove('spinning'));
+    }
+    renderLiveList();
+    renderUpcomingList();
+}
+
+function cardHTML(v, kind) {
+    const ch = cleanChannelName(v.channel && v.channel.name);
+    const thumb = `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg`;
+    const member = v.topic_id === 'membersonly' ? '<span class="tag member">メン限</span>' : '';
+    let meta = '', badge = '';
+    if (kind === 'live') {
+        const started = v.start_actual ? Date.now() - new Date(v.start_actual).getTime() : 0;
+        meta = `<span class="tag live">LIVE</span>${member}👁 ${(v.live_viewers || 0).toLocaleString()}${started > 0 ? ` ・ ${fmtRelative(started)}経過` : ''}`;
+    } else if (kind === 'upcoming') {
+        const at = new Date(v.start_scheduled);
+        const diff = at.getTime() - Date.now();
+        meta = `${member}${fmtDate(at)} 開始${diff > 0 ? `（あと${fmtRelative(diff)}）` : '（開始待ち）'}`;
+    } else {
+        const at = new Date(v.start_actual || v.available_at || v.published_at);
+        meta = `${member}${fmtDate(at)}`;
+        if (v.duration) badge = `<span class="thumb-badge">${fmtDuration(v.duration)}</span>`;
+    }
+    return `
+        <div class="thumb-wrap"><img src="${thumb}" class="live-thumb" alt="" loading="lazy">${badge}</div>
+        <div class="live-card-info">
+            <div class="live-card-channel">${esc(ch)}</div>
+            <div class="live-card-title">${esc(v.title)}</div>
+            <div class="live-card-meta">${meta}</div>
+        </div>`;
+}
+
+function renderCards(container, videos, kind, emptyText) {
+    container.innerHTML = '';
+    if (!videos.length) {
+        container.innerHTML = `<div class="empty-msg">${esc(emptyText)}</div>`;
+        return;
+    }
+    const frag = document.createDocumentFragment();
+    videos.forEach(v => {
+        const card = document.createElement('div');
+        card.className = 'live-card';
+        card.dataset.videoId = v.id;
+        card.dataset.search = `${v.channel && v.channel.name} ${v.channel && v.channel.english_name} ${v.title}`.toLowerCase();
+        card.innerHTML = cardHTML(v, kind);
+        card.addEventListener('click', () => {
+            // 続けて選べるよう、サイドバーは開いたままにする（キャンバスをクリックで閉じる）
+            const sidebar = $('#sidebar');
+            if (sidebar.classList.contains('empty')) sidebar.classList.add('active');
+            addStream(v.id, {
+                title: v.title,
+                channel: cleanChannelName(v.channel && v.channel.name),
+                kind: kind === 'archive' ? 'archive' : (kind === 'live' ? 'live' : '')
+            });
+        });
+        frag.appendChild(card);
+    });
+    container.appendChild(frag);
+    markOpenedCards();
+    applyFilter(container.closest('.tab-panel'));
+}
+
+function renderLiveList() {
+    const el = $('#hololive-live-list');
+    if (listState.liveError && !listState.live.length) {
+        el.innerHTML = `<div class="error-msg">配信一覧の取得に失敗しました<br>${esc(listState.liveError)}</div>`;
+    } else {
+        renderCards(el, listState.live, 'live', '現在配信中の公式メンバーはいません');
+    }
+    $('#count-live').textContent = listState.live.length ? `(${listState.live.length})` : '';
+}
+
+function renderUpcomingList() {
+    renderCards($('#upcoming-list'), listState.upcoming, 'upcoming', '48時間以内の配信予定はありません');
+    $('#count-upcoming').textContent = listState.upcoming.length ? `(${listState.upcoming.length})` : '';
+}
+
+async function loadArchives(reset) {
+    if (listState.archiveLoading) return;
+    const list = $('#archive-list');
+    if (reset) {
+        listState.archive = [];
+        listState.archiveOffset = 0;
+        listState.archiveHasMore = true;
+        list.innerHTML = '<div class="empty-msg">読み込み中…</div>';
+    }
+    if (!listState.archiveHasMore) return;
+    listState.archiveLoading = true;
+    $('#archive-refresh').classList.add('spinning');
+    const channel = $('#archive-channel').value;
+    try {
+        const q = channel ? `channel_id=${encodeURIComponent(channel)}` : 'org=Hololive';
+        const limit = 50;
+        const raw = await holodex(`/videos?${q}&status=past&type=stream&include=live_info&limit=${limit}&offset=${listState.archiveOffset}`);
+        listState.archiveOffset += limit;
+        listState.archiveHasMore = raw.length >= limit;
+        const vids = raw.filter(v => v.topic_id !== 'shorts' && (v.duration || 0) >= 120 && v.start_actual && !isHolostars(v));
+        const known = new Set(listState.archive.map(v => v.id));
+        vids.forEach(v => { if (!known.has(v.id)) listState.archive.push(v); });
+        listState.archiveError = null;
+    } catch (e) {
+        listState.archiveError = e.message;
+    } finally {
+        listState.archiveLoading = false;
+        $('#archive-refresh').classList.remove('spinning');
+    }
+    const keepScroll = reset ? 0 : list.scrollTop;
+    renderCards(list, listState.archive, 'archive', listState.archiveError ? `取得に失敗しました（${listState.archiveError}）` : 'アーカイブが見つかりません');
+    if (listState.archiveHasMore && listState.archive.length) {
+        const more = document.createElement('button');
+        more.className = 'apply-btn';
+        more.style.background = '#333';
+        more.style.color = '#ccc';
+        more.textContent = 'もっと見る';
+        more.addEventListener('click', () => { more.textContent = '読み込み中…'; loadArchives(false); });
+        list.appendChild(more);
+    }
+    list.scrollTop = keepScroll;
+    // ショート動画などを除いた結果が少なければ、続きを自動で読む（最大 6 ページ）
+    if (!listState.archiveError && listState.archiveHasMore && listState.archive.length < 20 && listState.archiveOffset < 300) {
+        loadArchives(false);
+    }
+}
+
+async function loadChannels() {
+    const sel = $('#archive-channel');
+    if (sel.dataset.loaded) return;
+    sel.dataset.loaded = '1';
+    try {
+        let all = [];
+        for (let offset = 0; offset < 400; offset += 100) {
+            const page = await holodex(`/channels?org=Hololive&type=vtuber&limit=100&offset=${offset}`);
+            all = all.concat(page);
+            if (page.length < 100) break;
+        }
+        all = all.filter(c => !c.inactive && !/HOLOSTARS/i.test(`${c.suborg || ''} ${c.name || ''}`));
+        all.sort((a, b) => (a.suborg || '').localeCompare(b.suborg || '') || (a.name || '').localeCompare(b.name || ''));
+        const frag = document.createDocumentFragment();
+        all.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = cleanChannelName(c.name) + (c.english_name ? `（${c.english_name}）` : '');
+            frag.appendChild(o);
+        });
+        sel.appendChild(frag);
+        const ui = loadJSON(STORAGE_UI, {});
+        if (ui.archiveChannel && all.some(c => c.id === ui.archiveChannel)) sel.value = ui.archiveChannel;
+    } catch (e) {
+        delete sel.dataset.loaded;
+        console.error('[HSM] channel list error', e);
+    }
+}
+
+function markOpenedCards() {
+    $$('.live-card').forEach(c => c.classList.toggle('opened', streams.has(c.dataset.videoId)));
+}
+
+function applyFilter(panel) {
+    if (!panel) return;
+    const input = $('.filter-input', panel);
+    const q = input ? input.value.trim().toLowerCase() : '';
+    $$('.live-card', panel).forEach(c => {
+        c.style.display = !q || c.dataset.search.includes(q) ? '' : 'none';
+    });
+}
+
+/* =========================================================
+ * サイドバー
+ * ======================================================= */
+function switchTab(name) {
+    $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === name));
+    const ui = loadJSON(STORAGE_UI, {});
+    ui.tab = name;
+    saveJSON(STORAGE_UI, ui);
+    if (name === 'live' || name === 'upcoming') updateHoloLiveStatus(false);
+    if (name === 'archive') {
+        loadChannels().then(() => { if (!listState.archive.length) loadArchives(true); });
+    }
+}
+
+function toggleSidebar() {
+    const sidebar = $('#sidebar');
+    const willOpen = !(sidebar.classList.contains('active') || sidebar.classList.contains('empty'));
+    sidebar.classList.toggle('active', willOpen);
+    sidebar.classList.remove('empty');
+    if (willOpen) updateHoloLiveStatus(false); // 開いたときに古ければ更新
+    resetUITimer();
+}
+
+function closeSidebar() {
+    const sidebar = $('#sidebar');
+    sidebar.classList.remove('active');
+    if (streams.size) sidebar.classList.remove('empty');
+}
+
+function applyStreamsFromTextarea() {
+    const lines = $('#url-list').value.split(/[\s,]+/);
+    let added = 0;
+    lines.forEach(line => {
+        const p = parseVideoInput(line);
+        if (!p) return;
+        if (streams.has(p.id)) { flashWindow(p.id); return; }
+        addStream(p.id, { start: p.start });
+        added++;
+    });
+    toast(added ? `${added} 件を展開しました` : '新しく開ける動画が見つかりませんでした', 1800);
+}
+
+/* =========================================================
+ * セッションの保存・復元
+ * ======================================================= */
+let saveTimer = null;
+function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveSession, 500);
+}
+
+function saveSession() {
+    const { w, h } = canvasSize();
+    if (!w || !h) return;
+    const list = zOrder.filter(id => streams.has(id)).map(id => {
+        const st = streams.get(id);
+        const el = st.el;
+        let time = 0;
+        // ライブ以外は再生位置も覚える
+        if (st.chat && st.chat.mode !== 'live' && st.kind !== 'live' && st.playerReady) {
+            try {
+                const vd = st.player.getVideoData && st.player.getVideoData();
+                if (!(vd && vd.isLive)) time = Math.floor(st.player.getCurrentTime() || 0);
+            } catch (e) { /* 無視 */ }
+        }
+        return {
+            id, title: st.title, channel: st.channel, kind: st.kind,
+            rect: { l: el.offsetLeft / w, t: el.offsetTop / h, w: el.offsetWidth / w, h: el.offsetHeight / h },
+            full: el.classList.contains('full-canvas'),
+            settings: st.settings,
+            time
+        };
+    });
+    saveJSON(STORAGE_SESSION, { windows: list, savedAt: Date.now() });
+}
+
+function restoreSession() {
+    const s = loadJSON(STORAGE_SESSION, null);
+    if (!s || !Array.isArray(s.windows) || !s.windows.length) return;
+    s.windows.forEach(w => {
+        if (!w || !w.id || streams.has(w.id)) return;
+        createVideoWindow(w.id, {
+            rect: w.rect, full: w.full, settings: w.settings,
+            title: w.title, channel: w.channel, kind: w.kind,
+            start: w.time > 5 ? w.time : 0,
+            restoring: true
+        });
+    });
+    onStreamsChanged();
+    if (needsUnmuteOnGesture) toast('前回の画面を復元しました。どこかをクリックすると音が出ます', 5000);
+}
+
+// ブラウザの自動再生制限で消音にした動画を、最初の操作で元に戻す
+function unmuteRestoredOnGesture() {
+    if (!needsUnmuteOnGesture) return;
+    needsUnmuteOnGesture = false;
+    streams.forEach(st => {
+        if (!st.settings.muted && st.playerReady) {
+            try { st.player.unMute(); st.player.setVolume(st.settings.volume); } catch (e) { /* 無視 */ }
+            refreshPanel(st);
+        }
+    });
+}
+
+setInterval(() => { if (streams.size) saveSession(); }, 5000);
+window.addEventListener('beforeunload', saveSession);
+
+/* =========================================================
+ * キーボード操作
+ * ======================================================= */
+window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === 'Escape') {
+        $$('.video-window.interacting').forEach(exitInteracting);
+        closeSidebar();
+        return;
+    }
+    if (e.key === 't' || e.key === 'T') { tileWindows(); return; }
+
+    const st = hoveredId && streams.get(hoveredId);
+    if (!st) return;
+    const p = st.playerReady ? st.player : null;
+    switch (e.key) {
+        case ' ':
+            e.preventDefault();
+            if (p) { try { p.getPlayerState() === 1 ? p.pauseVideo() : p.playVideo(); } catch (err) { /* 無視 */ } }
+            break;
+        case 'm': case 'M':
+            setMuted(st, !isMuted(st));
+            showOSD(st, isMuted(st) ? '🔇 ミュート' : `🔊 ${st.settings.volume}`);
+            break;
+        case 'c': case 'C':
+            st.settings.show = !st.settings.show;
+            if (!st.settings.show) $('.comment-canvas', st.el).innerHTML = '';
+            refreshPanel(st);
+            showOSD(st, st.settings.show ? '💬 コメント ON' : '💬 コメント OFF');
+            scheduleSave();
+            break;
+        case 'f': case 'F':
+            toggleFullCanvas(st.id);
+            break;
+        case 'ArrowLeft': case 'ArrowRight':
+            if (p) {
+                e.preventDefault();
+                try {
+                    const d = e.key === 'ArrowLeft' ? -10 : 10;
+                    p.seekTo(Math.max(0, p.getCurrentTime() + d), true);
+                    showOSD(st, d < 0 ? '⏪ 10秒' : '10秒 ⏩');
+                } catch (err) { /* 無視 */ }
+            }
+            break;
+    }
+});
+
+/* =========================================================
+ * UI 自動非表示（3秒操作がなければボタン類とカーソルを隠す）
+ * ======================================================= */
+let uiTimeout;
+const UI_HIDE_TIME = 3000;
+function resetUITimer() {
+    document.body.classList.remove('hide-ui');
+    clearTimeout(uiTimeout);
+    const sidebar = $('#sidebar');
+    const sidebarOpen = sidebar.classList.contains('active') || sidebar.classList.contains('empty');
+    const interacting = !!$('.video-window.interacting');
+    if (!sidebarOpen && !interacting) {
+        uiTimeout = setTimeout(() => document.body.classList.add('hide-ui'), UI_HIDE_TIME);
+    }
+}
+window.addEventListener('mousemove', resetUITimer);
+window.addEventListener('mousedown', resetUITimer);
+window.addEventListener('keydown', resetUITimer);
+window.addEventListener('pointerdown', unmuteRestoredOnGesture, true);
+window.addEventListener('keydown', unmuteRestoredOnGesture, true);
+
+/* =========================================================
+ * イベント登録・起動
+ * ======================================================= */
+$('#menu-trigger').addEventListener('click', toggleSidebar);
+$$('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+$$('.refresh-btn').forEach(b => b.addEventListener('click', () => updateHoloLiveStatus(true)));
+$$('.filter-input').forEach(inp => inp.addEventListener('input', () => applyFilter(inp.closest('.tab-panel'))));
+$('#archive-refresh').addEventListener('click', () => loadArchives(true));
+$('#archive-channel').addEventListener('change', (e) => {
+    const ui = loadJSON(STORAGE_UI, {});
+    ui.archiveChannel = e.target.value;
+    saveJSON(STORAGE_UI, ui);
+    loadArchives(true);
+});
+$('#archive-list').addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 80) loadArchives(false);
+});
+$('#apply-btn').addEventListener('click', applyStreamsFromTextarea);
+$('#url-list').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyStreamsFromTextarea(); }
+});
+$('#btn-tile').addEventListener('click', tileWindows);
+$('#btn-mute-all').addEventListener('click', muteAllToggle);
+$('#btn-fullscreen').addEventListener('click', toggleBrowserFullscreen);
+$('#btn-close-all').addEventListener('click', closeAll);
+
+canvasEl.addEventListener('click', (e) => { if (e.target === canvasEl) closeSidebar(); });
+canvasEl.addEventListener('dblclick', (e) => {
+    if (e.target !== canvasEl) return;
+    if ($('.video-window.interacting') || canvasEl.dataset.justDeactivated === 'true') return;
+    toggleBrowserFullscreen();
+});
+
+// タブが前面に戻ったら一覧を更新
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) updateHoloLiveStatus(false);
+});
+
+Bridge.init();
+loadYouTubeAPI();
+restoreSession();
+{
+    const ui = loadJSON(STORAGE_UI, {});
+    switchTab(['live', 'upcoming', 'archive', 'url'].includes(ui.tab) ? ui.tab : 'live');
+}
+updateHoloLiveStatus(true);
+setInterval(() => updateHoloLiveStatus(true), LIVE_REFRESH_MS);
+resetUITimer();
 </script>
 </body>
 </html>
