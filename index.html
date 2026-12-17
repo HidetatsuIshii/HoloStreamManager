@@ -96,6 +96,17 @@
             background: var(--accent); color: #000; padding: 1px 4px; border-radius: 3px; font-weight: bold;
         }
         .thumb-wrap { position: relative; flex-shrink: 0; }
+        .fav-btn {
+            position: absolute; right: 4px; top: 3px; font-size: 13px; line-height: 1; color: #555;
+            background: none; border: none; padding: 2px; cursor: pointer; z-index: 2;
+        }
+        .fav-btn:hover { color: #ffd54a; transform: scale(1.2); }
+        .live-card.fav .fav-btn { color: #ffd54a; }
+        .live-card.fav { border-color: rgba(255, 213, 74, 0.45); }
+        .live-card-info { padding-right: 14px; }
+        /* ダブルクリック等で文字が選択されて青くならないように */
+        #canvas, #canvas *, #menu-trigger, .sidebar-footer { -webkit-user-select: none; user-select: none; }
+        #canvas input, #canvas textarea { -webkit-user-select: text; user-select: text; }
         .live-thumb { width: 104px; height: 58px; object-fit: cover; border-radius: 4px; display: block; background: #111; }
         .thumb-badge { position: absolute; right: 3px; bottom: 3px; font-size: 8px; padding: 0 3px; border-radius: 2px; background: rgba(0,0,0,0.8); color: #fff; }
         .live-card-info { flex: 1; overflow: hidden; }
@@ -122,6 +133,7 @@
         .sidebar-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid #333; padding-top: 8px; }
         .sidebar-footer button { background: #2a2a2a; color: #ccc; font-size: 10px; padding: 6px 4px; }
         .sidebar-footer button:hover { background: #3a3a3a; color: #fff; }
+        .sidebar-footer button.on { color: #ffd54a; }
         .sidebar-footer button.danger:hover { background: #a33; }
 
         /* ===== キャンバス・動画ウィンドウ ===== */
@@ -336,14 +348,18 @@
                 <kbd>Space</kbd> 再生/停止　<kbd>M</kbd> ミュート　<kbd>C</kbd> コメント<br>
                 <kbd>←</kbd><kbd>→</kbd> 10秒戻る/進む　<kbd>F</kbd> キャンバスいっぱい<br>
                 <kbd>S</kbd> 字幕切替（自動=英→日／日→英）<br>
-                <kbd>T</kbd> 整列　<kbd>Esc</kbd> 直接操作を終了
+                <kbd>1</kbd>〜<kbd>9</kbd> その動画だけ音を出す（左上から順）　<kbd>0</kbd> 全部の音を出す<br>
+                <kbd>T</kbd> 整列　<kbd>G</kbd> メイン配置　<kbd>Esc</kbd> 直接操作を終了<br>
+                一覧の <b>★</b> で推し登録（一覧の上に表示・配信開始を通知）
             </div>
         </div>
 
         <div class="sidebar-footer">
             <button id="btn-tile" title="すべての動画を並べ直す（T）">▦ 整列</button>
+            <button id="btn-main" title="最前面（またはマウスを乗せた）動画を大きく、残りを横に並べる（G）">◧ メイン配置</button>
             <button id="btn-mute-all" title="すべてミュート／解除">🔇 全ミュート</button>
             <button id="btn-fullscreen" title="ブラウザの全画面表示">⛶ 全画面</button>
+            <button id="btn-notify" title="★を付けたメンバーが配信を始めたらデスクトップ通知">🔔 通知</button>
             <button id="btn-close-all" class="danger" title="すべての動画を閉じる">✕ すべて閉じる</button>
         </div>
     </div>
@@ -1484,6 +1500,63 @@ function tileWindows() {
     scheduleSave();
 }
 
+// メイン配置：1本を大きく、残りを右（縦長の画面なら下）に並べる
+function layoutMain(mainId) {
+    const ids = zOrder.filter(id => streams.has(id));
+    if (!ids.length) return;
+    if (!mainId || !streams.has(mainId)) mainId = ids[ids.length - 1];
+    const others = ids.filter(id => id !== mainId);
+    const { w: W, h: H } = canvasSize();
+    const place = (id, l, t, w, h) => {
+        const st = streams.get(id);
+        st.el.classList.remove('full-canvas');
+        Object.assign(st.el.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px' });
+        refreshPanel(st);
+    };
+    if (!others.length) { place(mainId, 0, 0, W, H); scheduleSave(); return; }
+    const n = others.length;
+    if (W / H >= 1.2) {
+        // 横長：右に縦一列（多いときは2列）
+        const cols = n > 4 ? 2 : 1;
+        const rows = Math.ceil(n / cols);
+        let sideW = Math.min(W * (cols === 1 ? 0.3 : 0.4), (H / rows) * 16 / 9 * cols);
+        const cw = sideW / cols, ch = H / rows;
+        place(mainId, 0, 0, W - sideW, H);
+        others.forEach((id, i) => place(id, W - sideW + (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch));
+    } else {
+        const rows = n > 4 ? 2 : 1;
+        const cols = Math.ceil(n / rows);
+        let sideH = Math.min(H * (rows === 1 ? 0.3 : 0.4), (W / cols) * 9 / 16 * rows);
+        const cw = W / cols, ch = sideH / rows;
+        place(mainId, 0, 0, W, H - sideH);
+        others.forEach((id, i) => place(id, (i % cols) * cw, H - sideH + Math.floor(i / cols) * ch, cw, ch));
+    }
+    bringToFront(mainId);
+    scheduleSave();
+}
+
+// 画面上の並び（上→下、左→右）で何番目か
+function windowsInReadingOrder() {
+    return Array.from(streams.values()).sort((a, b) => {
+        const ra = a.el.getBoundingClientRect(), rb = b.el.getBoundingClientRect();
+        if (Math.abs(ra.top - rb.top) > 40) return ra.top - rb.top;
+        return ra.left - rb.left;
+    });
+}
+function soloByNumber(n) {
+    const list = windowsInReadingOrder();
+    if (n === 0) {
+        list.forEach(st => setMuted(st, false));
+        toast('すべての音を出します', 1200);
+        return;
+    }
+    const target = list[n - 1];
+    if (!target) return;
+    list.forEach(st => setMuted(st, st !== target));
+    showOSD(target, `🔊 ${n}番だけ`);
+    flashWindow(target.id);
+}
+
 function muteAllToggle() {
     const anyUnmuted = Array.from(streams.values()).some(st => !isMuted(st));
     streams.forEach(st => setMuted(st, anyUnmuted));
@@ -1935,6 +2008,7 @@ async function updateHoloLiveStatus(force) {
     }
     renderLiveList();
     renderUpcomingList();
+    if (!listState.liveError) checkFavNotifications();
 }
 
 function cardHTML(v, kind) {
@@ -1955,6 +2029,7 @@ function cardHTML(v, kind) {
         if (v.duration) badge = `<span class="thumb-badge">${fmtDuration(v.duration)}</span>`;
     }
     return `
+        <button class="fav-btn" title="推し登録（一覧の上に表示・配信開始を通知）">★</button>
         <div class="thumb-wrap"><img src="${thumb}" class="live-thumb" alt="" loading="lazy">${badge}</div>
         <div class="live-card-info">
             <div class="live-card-channel">${esc(ch)}</div>
@@ -1976,6 +2051,13 @@ function renderCards(container, videos, kind, emptyText) {
         card.dataset.videoId = v.id;
         card.dataset.search = `${v.channel && v.channel.name} ${v.channel && v.channel.english_name} ${v.title}`.toLowerCase();
         card.innerHTML = cardHTML(v, kind);
+        const chId = v.channel && v.channel.id;
+        card.dataset.channelId = chId || '';
+        card.classList.toggle('fav', isFav(chId));
+        $('.fav-btn', card).addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleFav(chId, cleanChannelName(v.channel && v.channel.name));
+        });
         card.addEventListener('click', () => {
             // 続けて選べるよう、サイドバーは開いたままにする（キャンバスをクリックで閉じる）
             const sidebar = $('#sidebar');
@@ -1994,18 +2076,86 @@ function renderCards(container, videos, kind, emptyText) {
     applyFilter(container.closest('.tab-panel'));
 }
 
+/* ---------- 推し（お気に入りチャンネル） ---------- */
+const STORAGE_FAVS = 'hsm.favs.v1';
+let favs = loadJSON(STORAGE_FAVS, {});          // channelId → 名前
+function isFav(chId) { return !!(chId && favs[chId]); }
+function favFirst(list) {
+    // 推しを先頭に（元の並び順は保つ）
+    return list.filter(v => isFav(v.channel && v.channel.id)).concat(list.filter(v => !isFav(v.channel && v.channel.id)));
+}
+function toggleFav(chId, name) {
+    if (!chId) return;
+    if (favs[chId]) { delete favs[chId]; toast(`${name} を推しから外しました`, 1500); }
+    else {
+        favs[chId] = name || chId;
+        toast(`★ ${name} を推しに登録しました`, 1800);
+        if (window.Notification && Notification.permission === 'default') requestNotify();
+    }
+    saveJSON(STORAGE_FAVS, favs);
+    renderLiveList();
+    renderUpcomingList();
+    $$('#archive-list .live-card').forEach(c => c.classList.toggle('fav', isFav(c.dataset.channelId)));
+}
+function notifyEnabled() {
+    return !!window.Notification && Notification.permission === 'granted' && loadJSON(STORAGE_UI, {}).notify !== false;
+}
+function updateNotifyBtn() {
+    const b = $('#btn-notify');
+    if (!b) return;
+    const on = notifyEnabled();
+    b.textContent = on ? '🔔 通知 ON' : '🔕 通知 OFF';
+    b.classList.toggle('on', on);
+}
+function requestNotify() {
+    if (!window.Notification) { toast('このブラウザは通知に対応していません'); return; }
+    Notification.requestPermission().then(p => {
+        const ui = loadJSON(STORAGE_UI, {}); ui.notify = p === 'granted'; saveJSON(STORAGE_UI, ui);
+        updateNotifyBtn();
+        if (p !== 'granted') toast('通知が許可されませんでした（アドレスバー左のアイコンから許可できます）', 4000);
+    });
+}
+function toggleNotify() {
+    if (!window.Notification) { toast('このブラウザは通知に対応していません'); return; }
+    if (Notification.permission !== 'granted') { requestNotify(); return; }
+    const ui = loadJSON(STORAGE_UI, {}); ui.notify = !notifyEnabled(); saveJSON(STORAGE_UI, ui);
+    updateNotifyBtn();
+    toast(ui.notify ? '推しの配信開始を通知します' : '通知をオフにしました', 1800);
+}
+// 一覧更新ごとに、新しく始まった推しの配信を通知する
+let notifiedLive = null;   // 初回は通知しない（開いた時点で配信中のものは対象外）
+function checkFavNotifications() {
+    const ids = new Set(listState.live.map(v => v.id));
+    if (notifiedLive === null) { notifiedLive = ids; return; }
+    listState.live.forEach(v => {
+        if (notifiedLive.has(v.id) || !isFav(v.channel && v.channel.id) || streams.has(v.id)) return;
+        if (!notifyEnabled()) return;
+        try {
+            const n = new Notification(`🔴 ${cleanChannelName(v.channel.name)} が配信を開始`, {
+                body: v.title, icon: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, tag: 'hsm-' + v.id
+            });
+            n.onclick = () => {
+                window.focus();
+                addStream(v.id, { title: v.title, channel: cleanChannelName(v.channel.name), suborg: v.channel.suborg || '', kind: 'live' });
+                n.close();
+            };
+        } catch (e) { /* 無視 */ }
+    });
+    notifiedLive = ids;
+}
+
 function renderLiveList() {
     const el = $('#hololive-live-list');
     if (listState.liveError && !listState.live.length) {
         el.innerHTML = `<div class="error-msg">配信一覧の取得に失敗しました<br>${esc(listState.liveError)}</div>`;
     } else {
-        renderCards(el, listState.live, 'live', '現在配信中の公式メンバーはいません');
+        renderCards(el, favFirst(listState.live), 'live', '現在配信中の公式メンバーはいません');
     }
     $('#count-live').textContent = listState.live.length ? `(${listState.live.length})` : '';
 }
 
 function renderUpcomingList() {
-    renderCards($('#upcoming-list'), listState.upcoming, 'upcoming', '48時間以内の配信予定はありません');
+    renderCards($('#upcoming-list'), favFirst(listState.upcoming), 'upcoming', '48時間以内の配信予定はありません');
     $('#count-upcoming').textContent = listState.upcoming.length ? `(${listState.upcoming.length})` : '';
 }
 
@@ -2219,6 +2369,8 @@ window.addEventListener('keydown', (e) => {
         return;
     }
     if (e.key === 't' || e.key === 'T') { tileWindows(); return; }
+    if (e.key === 'g' || e.key === 'G') { layoutMain(hoveredId); return; }
+    if (/^[0-9]$/.test(e.key)) { soloByNumber(Number(e.key)); return; }
 
     const st = hoveredId && streams.get(hoveredId);
     if (!st) return;
@@ -2302,12 +2454,19 @@ $('#url-list').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyStreamsFromTextarea(); }
 });
 $('#btn-tile').addEventListener('click', tileWindows);
+$('#btn-main').addEventListener('click', () => layoutMain(null));
+$('#btn-notify').addEventListener('click', toggleNotify);
+updateNotifyBtn();
 $('#btn-mute-all').addEventListener('click', muteAllToggle);
 $('#btn-fullscreen').addEventListener('click', toggleBrowserFullscreen);
 $('#btn-close-all').addEventListener('click', closeAll);
 
 canvasEl.addEventListener('click', (e) => { if (e.target === canvasEl) closeSidebar(); });
+// 2回目のクリックで文字選択が始まらないようにする
+canvasEl.addEventListener('mousedown', (e) => { if (e.detail > 1 && e.target === canvasEl) e.preventDefault(); });
 canvasEl.addEventListener('dblclick', (e) => {
+    const sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed) sel.removeAllRanges();
     if (e.target !== canvasEl) return;
     if ($('.video-window.interacting') || canvasEl.dataset.justDeactivated === 'true') return;
     toggleBrowserFullscreen();
