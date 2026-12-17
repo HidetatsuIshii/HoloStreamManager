@@ -611,6 +611,10 @@ const Bridge = {
                 const p = this._pending.get(d.id);
                 this._pending.delete(d.id);
                 clearTimeout(p.timer);
+                if (d.res && d.res.error && /接続が切れました/.test(d.res.error) && !this.orphaned) {
+                    this.orphaned = true;
+                    updateBridgeStatus();
+                }
                 p.resolve(d.res);
             } else if (d.hsm === 'ready' && !this.available) {
                 this._detect();
@@ -627,9 +631,25 @@ const Bridge = {
         this._detecting = true;
         try {
             const r = await this.request({ op: 'hello' }, 3000, true);
-            if (r && r.version) { this.version = r.version; this.features = r.features || ['chat']; this._finish(true); return; }
+            if (r && r.version) {
+                this.version = r.version; this.features = r.features || ['chat'];
+                this.orphaned = false;
+                if (this._done && !this.available) this._lateConnect();
+                else this._finish(true);
+                return;
+            }
+            // 拡張機能を更新・再読み込みすると、開いていたページとの接続が切れる
+            if (r && r.error) { this.orphaned = true; updateBridgeStatus(); }
         } catch (e) { /* 応答なし */ }
         this._detecting = false;
+    },
+
+    // 一度「見つからない」と判断したあとに見つかった場合
+    _lateConnect() {
+        this.available = true;
+        updateBridgeStatus();
+        streams.forEach(st => { if (st.chat && st.chat.mode === 'none') st.chat.restart(); });
+        toast('拡張機能とつながりました', 2000);
     },
 
     _finish(ok) {
@@ -656,7 +676,12 @@ const Bridge = {
 
 function updateBridgeStatus() {
     const el = $('#bridge-status');
-    if (Bridge.available) {
+    if (Bridge.orphaned) {
+        el.textContent = 'チャット: 要再読み込み';
+        el.className = 'warn';
+        el.title = '拡張機能が更新されたため、このページとの接続が切れています。ページを再読み込み（F5）してください。';
+        if (!Bridge._orphanToast) { Bridge._orphanToast = true; toast('拡張機能が更新されました。ページを再読み込み（F5）してください', 6000); }
+    } else if (Bridge.available) {
         el.textContent = `チャット: 接続中 v${Bridge.version}`;
         el.className = 'ok';
         el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
@@ -669,7 +694,7 @@ function updateBridgeStatus() {
         el.textContent = 'チャット: 新拡張なし';
         el.className = 'warn';
         el.title = 'HoloStreamManager Chat Bridge（リポジトリの extension フォルダ）が見つかりません。\n' +
-            '旧拡張機能が入っていればライブのコメントのみ表示されます。\nアーカイブのコメントには新しい拡張機能が必要です。';
+            'コメント・字幕・最高画質・スクリーンショットにはこの拡張機能が必要です（README の手順で読み込んでください）。';
     }
 }
 
@@ -1713,7 +1738,6 @@ function removeStream(id) {
     st.el.remove();
     streams.delete(id);
     zOrder = zOrder.filter(x => x !== id);
-    if (!Bridge.available) window.postMessage({ type: 'REMOVE_STREAM_REQUEST', videoId: id }, '*');
     onStreamsChanged();
 }
 
@@ -2107,29 +2131,6 @@ function buildCommentEl(item, st) {
     return el;
 }
 
-// 旧拡張機能から届く HTML を、文字と画像だけに絞って組み立てる
-function buildLegacyCommentEl(payload) {
-    const el = document.createElement('div');
-    el.className = 'comment-text';
-    if (payload.type === 'member' || payload.isMember) el.classList.add('is-member');
-    if (payload.type === 'super-chat' || payload.amount) el.classList.add('is-supa');
-    const tpl = document.createElement('template');
-    tpl.innerHTML = payload.text || '';
-    const walk = (node) => {
-        node.childNodes.forEach(n => {
-            if (n.nodeType === Node.TEXT_NODE) el.appendChild(document.createTextNode(n.textContent));
-            else if (n.nodeName === 'IMG' && /^https:\/\//.test(n.getAttribute('src') || '')) {
-                const img = document.createElement('img');
-                img.src = n.getAttribute('src');
-                img.alt = n.getAttribute('alt') || '';
-                el.appendChild(img);
-            } else if (n.nodeType === Node.ELEMENT_NODE) walk(n);
-        });
-    };
-    walk(tpl.content);
-    return el;
-}
-
 function emitComment(st, el, important, retry = 0) {
     if (!st.settings.show || !streams.has(st.id)) return;
     const canvas = $('.comment-canvas', st.el);
@@ -2218,7 +2219,7 @@ class ChatSession {
     async start() {
         const ok = await Bridge.ready;
         if (this.stopped) return;
-        if (!ok) { this.st.langResolve(); return this.startLegacy(); }
+        if (!ok && !Bridge.available) { this.st.langResolve(); return this.startLegacy(); }
 
         this.status(null, null, 'チャットを準備中…');
         let r;
@@ -2400,33 +2401,17 @@ class ChatSession {
         this.status(null, null, R.ended ? 'チャットリプレイ：最後まで読み込みました' : 'チャットリプレイを表示中（再生位置に同期）');
     }
 
-    // ---- 旧拡張機能（ライブのみ） ----
+    // ---- 拡張機能が見つからない場合 ----
+    // 以前は旧拡張機能に YouTube の別タブ（コメント取得用）を開かせていたが、
+    // 見たい動画を選ぶたびに別タブが開いてしまうため、現在は行わない。
     startLegacy() {
-        this.mode = 'legacy';
-        window.postMessage({ type: 'START_POLLING_REQUEST', videoIds: [this.st.id] }, '*');
-        window.postMessage({ type: 'OPEN_SHADOW_TAB_REQUEST', videoId: this.st.id }, '*');
-        this.status(null, null, '新しい拡張機能が見つかりません。旧拡張機能があればライブのコメントのみ表示します。');
-        this.timer = setInterval(() => {
-            const p = this.st.player;
-            if (!this.st.playerReady || !p) return;
-            try {
-                window.postMessage({ type: 'SYNC_TIME_REQUEST', videoId: this.st.id, time: p.getCurrentTime() }, '*');
-            } catch (e) { /* 無視 */ }
-        }, 2000);
+        this.mode = 'none';
+        this.status('コメントなし', 'none', Bridge.orphaned
+            ? '拡張機能が更新されたため接続が切れています。ページを再読み込みしてください。'
+            : 'コメント表示用の拡張機能（HoloStreamManager Chat Bridge）が見つかりません。');
     }
 }
 
-// 旧拡張機能からのコメント受信（新しい拡張機能がない場合のみ）
-window.addEventListener('message', (event) => {
-    if (Bridge.available || !event.data || event.data.type !== 'FROM_EXTENSION') return;
-    let payload = event.data.data;
-    if (payload && payload.data) payload = payload.data;
-    if (!payload) return;
-    const targetId = String(payload.videoId || payload.id || '').trim();
-    const st = streams.get(targetId);
-    if (!st) return;
-    emitComment(st, buildLegacyCommentEl(payload), !!payload.amount);
-});
 
 /* =========================================================
  * Holodex（配信中・予定・アーカイブ一覧）
