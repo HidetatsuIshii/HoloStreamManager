@@ -42,7 +42,7 @@ async function handle(msg) {
     await rulesReady;
     switch (msg && msg.op) {
         case 'hello':
-            return { version: VERSION, features: ['chat', 'captions', 'translate', 'asr'] };
+            return { version: VERSION, features: ['chat', 'captions', 'translate', 'asr', 'quality'] };
         case 'translate':
             return await translate(msg.text, msg.sl, msg.tl);
         case 'init':

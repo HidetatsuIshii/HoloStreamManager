@@ -128,6 +128,27 @@
         .apply-btn { width: 100%; padding: 9px; background: var(--accent); color: #000; }
         .apply-btn:hover { background: #5ee6ff; }
         .help { font-size: 10px; color: #888; line-height: 1.6; }
+        .settings-panel { overflow-y: auto; padding-right: 4px; }
+        .set-sec { border: 1px solid #333; border-radius: 8px; padding: 8px; margin-bottom: 8px; background: rgba(40,40,40,0.4); }
+        .set-sec h4 { margin: 0 0 6px; font-size: 11px; color: var(--accent); }
+        .set-sec label.row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #ccc; margin: 4px 0; cursor: pointer; }
+        .set-sec .note { font-size: 9px; color: #777; line-height: 1.5; margin-top: 2px; }
+        .set-sec textarea { width: 100%; height: 70px; box-sizing: border-box; background: #1a1a1a; color: #ddd; border: 1px solid #444; border-radius: 4px; font-size: 11px; padding: 4px; resize: vertical; }
+        .set-sec select, .set-sec input[type=text] { background: #1a1a1a; color: #ddd; border: 1px solid #444; border-radius: 4px; font-size: 11px; padding: 3px; }
+        .set-sec .inline { display: flex; gap: 6px; align-items: center; }
+        .set-sec .inline input[type=text] { flex: 1; min-width: 0; }
+        .set-sec button.small { background: #2a2a2a; color: #ccc; font-size: 10px; padding: 4px 8px; border-radius: 4px; }
+        .set-sec button.small:hover { background: #3a3a3a; color: #fff; }
+        .layout-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #ccc; margin-top: 4px; }
+        .layout-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .win-viewers { font-size: 10px; color: #ddd; flex-shrink: 0; }
+        .ended-badge {
+            position: absolute; inset: 0; z-index: 3500; display: none; align-items: center; justify-content: center;
+            flex-direction: column; gap: 8px; background: rgba(0,0,0,0.55); color: #fff; font-size: 14px; pointer-events: none;
+        }
+        .video-window.ended .ended-badge { display: flex; }
+        #sleep-indicator { position: fixed; right: 10px; bottom: 8px; z-index: 99990; font-size: 10px; color: #aaa; background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 10px; display: none; pointer-events: none; }
+        body.hide-ui #sleep-indicator { opacity: 0.4; }
         .help kbd { background: #2a2a2a; border: 1px solid #444; border-radius: 3px; padding: 0 4px; font-size: 9px; color: #ddd; }
 
         .sidebar-footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid #333; padding-top: 8px; }
@@ -289,6 +310,7 @@
 <div id="global-guard"></div>
 <div id="snap-preview" class="snap-preview"></div>
 <div id="toast-area"></div>
+<div id="sleep-indicator"></div>
 
 <div id="sidebar" class="empty">
     <div class="sidebar-content">
@@ -302,6 +324,7 @@
             <button class="tab" data-tab="upcoming">予定<span class="count" id="count-upcoming"></span></button>
             <button class="tab" data-tab="archive">アーカイブ</button>
             <button class="tab" data-tab="url">URL</button>
+            <button class="tab" data-tab="settings">設定</button>
         </div>
 
         <!-- 配信中 -->
@@ -349,8 +372,57 @@
                 <kbd>←</kbd><kbd>→</kbd> 10秒戻る/進む　<kbd>F</kbd> キャンバスいっぱい<br>
                 <kbd>S</kbd> 字幕切替（自動=英→日／日→英）<br>
                 <kbd>1</kbd>〜<kbd>9</kbd> その動画だけ音を出す（左上から順）　<kbd>0</kbd> 全部の音を出す<br>
+                <kbd>U</kbd> 今の再生位置つきURLをコピー<br>
                 <kbd>T</kbd> 整列　<kbd>G</kbd> メイン配置　<kbd>Esc</kbd> 直接操作を終了<br>
                 一覧の <b>★</b> で推し登録（一覧の上に表示・配信開始を通知）
+            </div>
+        </div>
+
+        <!-- 設定 -->
+        <div class="tab-panel settings-panel" data-panel="settings">
+            <div class="set-sec">
+                <h4>音声</h4>
+                <label class="row"><input type="checkbox" id="pref-hover-audio"> マウスを乗せた動画の音だけ出す</label>
+                <div class="note">複数窓のとき、見たい配信にマウスを乗せるだけで音が切り替わります。</div>
+            </div>
+            <div class="set-sec">
+                <h4>推し（一覧の★）</h4>
+                <label class="row"><input type="checkbox" id="pref-auto-open"> 推しが配信を始めたら自動で開く</label>
+                <div class="note">ページを開いている間、1分ごとに確認します。デスクトップ通知は下の「🔔 通知」で切り替え。</div>
+                <div class="note" id="fav-list-note"></div>
+            </div>
+            <div class="set-sec">
+                <h4>配信の終了</h4>
+                <label class="row"><input type="checkbox" id="pref-auto-close"> 終わったライブ配信のウィンドウを自動で閉じる（15秒後）</label>
+            </div>
+            <div class="set-sec">
+                <h4>おやすみタイマー</h4>
+                <div class="inline">
+                    <select id="pref-sleep">
+                        <option value="0">オフ</option>
+                        <option value="15">15分後</option>
+                        <option value="30">30分後</option>
+                        <option value="60">1時間後</option>
+                        <option value="90">1時間30分後</option>
+                        <option value="120">2時間後</option>
+                    </select>
+                    <span class="note" id="sleep-remaining"></span>
+                </div>
+                <div class="note">時間になったら、すべての動画を一時停止します。</div>
+            </div>
+            <div class="set-sec">
+                <h4>NGワード（コメント）</h4>
+                <textarea id="pref-ng" placeholder="1行に1つ。含むコメントを表示しません。&#10;/正規表現/ も使えます"></textarea>
+                <div class="note" id="ng-count"></div>
+            </div>
+            <div class="set-sec">
+                <h4>配置の保存</h4>
+                <div class="inline">
+                    <input type="text" id="layout-name" placeholder="名前（例: 3窓・メイン左）">
+                    <button class="small" id="layout-save">今の配置を保存</button>
+                </div>
+                <div id="layout-list"></div>
+                <div class="note">位置と大きさだけを保存します。呼び出すと、今開いている動画を左上から順に当てはめます。</div>
             </div>
         </div>
 
@@ -537,10 +609,10 @@ function updateBridgeStatus() {
         el.textContent = `チャット: 接続中 v${Bridge.version}`;
         el.className = 'ok';
         el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
-        if (!(Bridge.features || []).includes('asr')) {
+        if (!(Bridge.features || []).includes('quality')) {
             el.textContent = `チャット: v${Bridge.version}（要更新）`;
             el.className = 'warn';
-            el.title = '字幕（翻訳・ライブの音声認識）には拡張機能 v2.2 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
+            el.title = '最高画質での再生・字幕（翻訳・ライブの音声認識）には拡張機能 v2.3 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
         }
     } else {
         el.textContent = 'チャット: 新拡張なし';
@@ -658,7 +730,8 @@ function createVideoWindow(id, opts = {}) {
     if (opts.full) win.classList.add('full-canvas');
 
     win.innerHTML = `
-        <div class="win-info"><span class="chip">…</span><span class="win-title"></span></div>
+        <div class="win-info"><span class="chip">…</span><span class="win-viewers"></span><span class="win-title"></span></div>
+        <div class="ended-badge">配信が終了しました</div>
         <div class="individual-config">
             <div class="close-btn" data-act="close" title="配信を閉じる">×</div>
             <div class="config-row">
@@ -668,6 +741,7 @@ function createVideoWindow(id, opts = {}) {
                     <button class="quality-btn" data-act="full" title="キャンバスいっぱい (F)">▭</button>
                     <button class="quality-btn" data-act="back" title="最背面に移動">▼</button>
                     <button class="quality-btn" data-act="reload-chat" title="コメント取得をやり直す">⟳</button>
+                    <button class="quality-btn" data-act="copy-url" title="今の再生位置つきURLをコピー (U)">🔗</button>
                 </div>
                 <div class="slider" style="margin-top:6px">音量 <input type="range" data-key="volume" min="0" max="100"><span class="val"></span></div>
             </div>
@@ -778,6 +852,8 @@ function createPlayer(st, restoring) {
                         st.subsApplied = true;
                         if ((st.settings.subs || 'off') !== 'off') applySubtitles(st, false);
                     }
+                    if (e.data === 0) onPlaybackEnded(st);
+                    else if (e.data === 1 && st.el.classList.contains('ended')) { st.el.classList.remove('ended'); clearTimeout(st.endedTimer); }
                     updateControlBar(st);
                 },
                 onError: (e) => {
@@ -1237,6 +1313,7 @@ function bindPanel(st) {
             case 'full': toggleFullCanvas(st.id); break;
             case 'back': sendToBack(st.id); break;
             case 'reload-chat': st.chat.restart(); toast('コメントの取得をやり直します', 1500); break;
+            case 'copy-url': copyStreamUrl(st); break;
         }
     });
 }
@@ -1295,7 +1372,12 @@ function bindWindowMouse(st) {
     let isResizing = false;
     let currentHandle = '';
 
-    win.addEventListener('mouseenter', () => { hoveredId = st.id; });
+    win.addEventListener('mouseenter', () => {
+        hoveredId = st.id;
+        if (prefs.hoverAudio && streams.size > 1) {
+            streams.forEach(o => { if (isMuted(o) !== (o !== st)) setMuted(o, o !== st); });
+        }
+    });
     win.addEventListener('mouseleave', () => { if (hoveredId === st.id) hoveredId = null; });
 
     // --- リサイズ判定（端から 6px） ---
@@ -1465,6 +1547,7 @@ function onStreamsChanged() {
     if (streams.size === 0) sidebar.classList.add('empty');
     else sidebar.classList.remove('empty');
     markOpenedCards();
+    updateViewerCounts();
     scheduleSave();
 }
 
@@ -1557,6 +1640,157 @@ function soloByNumber(n) {
     flashWindow(target.id);
 }
 
+/* ---------- 設定（設定タブ） ---------- */
+const STORAGE_PREFS = 'hsm.prefs.v1';
+const prefs = Object.assign({ hoverAudio: false, autoOpen: false, autoClose: false, ng: '', layouts: [] }, loadJSON(STORAGE_PREFS, {}));
+let ngMatchers = [];
+function savePrefs() { saveJSON(STORAGE_PREFS, prefs); }
+function compileNg() {
+    ngMatchers = String(prefs.ng || '').split('\n').map(x => x.trim()).filter(Boolean).map(w => {
+        const m = w.match(/^\/(.+)\/([a-z]*)$/);
+        if (m) { try { const re = new RegExp(m[1], m[2].replace('g', '') || 'i'); return t => re.test(t); } catch (e) { /* 下で文字列として扱う */ } }
+        const lw = w.toLowerCase();
+        return t => t.toLowerCase().includes(lw);
+    });
+    const c = $('#ng-count');
+    if (c) c.textContent = ngMatchers.length ? `${ngMatchers.length} 件のNGワードが有効` : '';
+}
+function renderFavNote() {
+    const names = Object.values(favs);
+    const el = $('#fav-list-note');
+    if (el) el.textContent = names.length ? `登録中：${names.join('、')}` : 'まだ登録がありません（一覧のカード右上の★で登録）';
+}
+
+// 配信の終了
+function onPlaybackEnded(st) {
+    let live = st.kind === 'live' || (st.chat && st.chat.mode === 'live');
+    try { const vd = st.player.getVideoData(); if (vd && vd.isLive) live = true; } catch (e) { /* 無視 */ }
+    if (!live) return;
+    st.el.classList.add('ended');
+    setChatStatus(st, '終了', 'none', '配信が終了しました');
+    if (prefs.autoClose) {
+        clearTimeout(st.endedTimer);
+        toast(`${st.channel || st.title} の配信が終わりました。15秒後に閉じます`, 4000);
+        st.endedTimer = setTimeout(() => { if (streams.get(st.id) === st && st.el.classList.contains('ended')) removeStream(st.id); }, 15000);
+    }
+}
+
+// 視聴者数（一覧の更新時に、開いているライブへ反映）
+function updateViewerCounts() {
+    const byId = new Map(listState.live.map(v => [v.id, v]));
+    streams.forEach(st => {
+        const v = byId.get(st.id);
+        $('.win-viewers', st.el).textContent = v && v.live_viewers ? `👁 ${v.live_viewers.toLocaleString()}` : '';
+    });
+}
+
+// 再生位置つきURLのコピー
+function copyStreamUrl(st) {
+    let t = 0;
+    try {
+        const vd = st.player.getVideoData();
+        if (!(vd && vd.isLive)) t = Math.floor(st.player.getCurrentTime() || 0);
+    } catch (e) { /* 無視 */ }
+    const url = `https://youtu.be/${st.id}${t > 0 ? '?t=' + t : ''}`;
+    const done = () => { showOSD(st, t > 0 ? `🔗 ${fmtDuration(t)} のURLをコピー` : '🔗 URLをコピー'); };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => toast(url, 6000));
+    else toast(url, 6000);
+}
+
+// おやすみタイマー
+let sleepAt = 0, sleepTimer = null;
+function setSleepTimer(min) {
+    clearInterval(sleepTimer);
+    sleepAt = min > 0 ? Date.now() + min * 60000 : 0;
+    if (sleepAt) {
+        sleepTimer = setInterval(tickSleep, 1000);
+        toast(`おやすみタイマー：${min}分後に停止します`, 1800);
+    }
+    tickSleep();
+}
+function tickSleep() {
+    const ind = $('#sleep-indicator'), rem = $('#sleep-remaining');
+    if (!sleepAt) { ind.style.display = 'none'; rem.textContent = ''; return; }
+    const left = sleepAt - Date.now();
+    if (left <= 0) {
+        clearInterval(sleepTimer);
+        sleepAt = 0;
+        streams.forEach(st => { if (st.playerReady) { try { st.player.pauseVideo(); } catch (e) { /* 無視 */ } } });
+        $('#pref-sleep').value = '0';
+        ind.style.display = 'none'; rem.textContent = '';
+        toast('おやすみタイマー：すべて停止しました', 6000);
+        return;
+    }
+    const txt = `💤 ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+    ind.textContent = txt; ind.style.display = 'block';
+    rem.textContent = `残り ${txt.slice(3)}`;
+}
+
+// 配置の保存・呼び出し（位置と大きさのみ）
+function saveLayout() {
+    const list = windowsInReadingOrder();
+    if (!list.length) { toast('動画を開いてから保存してください'); return; }
+    const { w, h } = canvasSize();
+    const name = $('#layout-name').value.trim() || `${list.length}窓 ${fmtClock(new Date())}`;
+    const rects = list.map(st => ({ l: st.el.offsetLeft / w, t: st.el.offsetTop / h, w: st.el.offsetWidth / w, h: st.el.offsetHeight / h }));
+    prefs.layouts = (prefs.layouts || []).filter(x => x.name !== name).concat([{ name, rects }]);
+    savePrefs();
+    $('#layout-name').value = '';
+    renderLayouts();
+    toast(`配置「${name}」を保存しました`, 1800);
+}
+function applyLayout(i) {
+    const lay = prefs.layouts[i];
+    if (!lay) return;
+    const list = windowsInReadingOrder();
+    const { w, h } = canvasSize();
+    list.forEach((st, k) => {
+        const r = lay.rects[k];
+        if (!r) return;
+        st.el.classList.remove('full-canvas');
+        Object.assign(st.el.style, { left: r.l * w + 'px', top: r.t * h + 'px', width: r.w * w + 'px', height: r.h * h + 'px' });
+        refreshPanel(st);
+    });
+    scheduleSave();
+    if (list.length > lay.rects.length) toast(`この配置は${lay.rects.length}窓用です。残りはそのままにしました`, 3000);
+}
+function renderLayouts() {
+    const box = $('#layout-list');
+    box.innerHTML = '';
+    (prefs.layouts || []).forEach((lay, i) => {
+        const row = document.createElement('div');
+        row.className = 'layout-item';
+        row.innerHTML = `<span title="${esc(lay.name)}">${esc(lay.name)}（${lay.rects.length}窓）</span><button class="small" data-a="use">呼び出す</button><button class="small" data-a="del">削除</button>`;
+        row.addEventListener('click', (e) => {
+            const a = e.target.dataset && e.target.dataset.a;
+            if (a === 'use') applyLayout(i);
+            if (a === 'del') { prefs.layouts.splice(i, 1); savePrefs(); renderLayouts(); }
+        });
+        box.appendChild(row);
+    });
+}
+
+function initSettingsPanel() {
+    const bindCheck = (sel, key, msgOn) => {
+        const el = $(sel);
+        el.checked = !!prefs[key];
+        el.addEventListener('change', () => { prefs[key] = el.checked; savePrefs(); if (el.checked && msgOn) toast(msgOn, 1800); });
+    };
+    bindCheck('#pref-hover-audio', 'hoverAudio', 'マウスを乗せた動画の音だけ出します');
+    bindCheck('#pref-auto-open', 'autoOpen', '推しの配信が始まったら自動で開きます');
+    bindCheck('#pref-auto-close', 'autoClose');
+    const ng = $('#pref-ng');
+    ng.value = prefs.ng || '';
+    let ngTimer;
+    ng.addEventListener('input', () => { clearTimeout(ngTimer); ngTimer = setTimeout(() => { prefs.ng = ng.value; savePrefs(); compileNg(); }, 400); });
+    $('#pref-sleep').addEventListener('change', (e) => setSleepTimer(Number(e.target.value)));
+    $('#layout-save').addEventListener('click', saveLayout);
+    $('#layout-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveLayout(); });
+    compileNg();
+    renderFavNote();
+    renderLayouts();
+}
+
 function muteAllToggle() {
     const anyUnmuted = Array.from(streams.values()).some(st => !isMuted(st));
     streams.forEach(st => setMuted(st, anyUnmuted));
@@ -1597,6 +1831,12 @@ window.addEventListener('resize', () => {
  * コメント描画
  * ======================================================= */
 const MAX_COMMENTS_PER_WINDOW = 150;
+
+function isNgComment(item) {
+    if (!ngMatchers.length) return false;
+    const text = (item.runs || []).map(r => r.text || r.alt || '').join('');
+    return ngMatchers.some(m => m(text) || (item.author && m(item.author)));
+}
 
 function buildCommentEl(item, st) {
     const el = document.createElement('div');
@@ -1812,7 +2052,7 @@ class ChatSession {
                     const at = Math.max(0, delayMs + (i * wait) / Math.max(1, show.length));
                     const t = setTimeout(() => {
                         this.pendingTimeouts.delete(t);
-                        emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text');
+                        if (!isNgComment(it)) emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text');
                     }, at);
                     this.pendingTimeouts.add(t);
                 });
@@ -1871,7 +2111,7 @@ class ChatSession {
             const span = Math.max(1, t - R.lastT);
             list.forEach(it => {
                 const lag = clamp(it.offsetMs - R.lastT, 0, span);
-                setTimeout(() => emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text'), lag);
+                if (!isNgComment(it)) setTimeout(() => emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text'), lag);
             });
             keep = R.buf.findIndex(it => it.offsetMs > t - 2000);
             if (keep > 0) R.buf.splice(0, keep);
@@ -2008,7 +2248,7 @@ async function updateHoloLiveStatus(force) {
     }
     renderLiveList();
     renderUpcomingList();
-    if (!listState.liveError) checkFavNotifications();
+    if (!listState.liveError) { checkFavNotifications(); updateViewerCounts(); }
 }
 
 function cardHTML(v, kind) {
@@ -2093,6 +2333,7 @@ function toggleFav(chId, name) {
         if (window.Notification && Notification.permission === 'default') requestNotify();
     }
     saveJSON(STORAGE_FAVS, favs);
+    renderFavNote();
     renderLiveList();
     renderUpcomingList();
     $$('#archive-list .live-card').forEach(c => c.classList.toggle('fav', isFav(c.dataset.channelId)));
@@ -2129,6 +2370,10 @@ function checkFavNotifications() {
     if (notifiedLive === null) { notifiedLive = ids; return; }
     listState.live.forEach(v => {
         if (notifiedLive.has(v.id) || !isFav(v.channel && v.channel.id) || streams.has(v.id)) return;
+        if (prefs.autoOpen) {
+            addStream(v.id, { title: v.title, channel: cleanChannelName(v.channel.name), suborg: v.channel.suborg || '', kind: 'live' });
+            toast(`★ ${cleanChannelName(v.channel.name)} の配信を開きました`, 4000);
+        }
         if (!notifyEnabled()) return;
         try {
             const n = new Notification(`🔴 ${cleanChannelName(v.channel.name)} が配信を開始`, {
@@ -2371,6 +2616,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 't' || e.key === 'T') { tileWindows(); return; }
     if (e.key === 'g' || e.key === 'G') { layoutMain(hoveredId); return; }
     if (/^[0-9]$/.test(e.key)) { soloByNumber(Number(e.key)); return; }
+    if ((e.key === 'u' || e.key === 'U') && hoveredId && streams.get(hoveredId)) { copyStreamUrl(streams.get(hoveredId)); return; }
 
     const st = hoveredId && streams.get(hoveredId);
     if (!st) return;
@@ -2455,6 +2701,7 @@ $('#url-list').addEventListener('keydown', (e) => {
 });
 $('#btn-tile').addEventListener('click', tileWindows);
 $('#btn-main').addEventListener('click', () => layoutMain(null));
+initSettingsPanel();
 $('#btn-notify').addEventListener('click', toggleNotify);
 updateNotifyBtn();
 $('#btn-mute-all').addEventListener('click', muteAllToggle);
@@ -2482,7 +2729,7 @@ loadYouTubeAPI();
 restoreSession();
 {
     const ui = loadJSON(STORAGE_UI, {});
-    switchTab(['live', 'upcoming', 'archive', 'url'].includes(ui.tab) ? ui.tab : 'live');
+    switchTab(['live', 'upcoming', 'archive', 'url', 'settings'].includes(ui.tab) ? ui.tab : 'live');
 }
 updateHoloLiveStatus(true);
 setInterval(() => updateHoloLiveStatus(true), LIVE_REFRESH_MS);
