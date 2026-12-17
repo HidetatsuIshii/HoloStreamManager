@@ -154,4 +154,22 @@
             stopAsr();
         }
     });
+
+    /* ---------- 3. スクリーンショット ---------- */
+    window.addEventListener('message', (e) => {
+        if (e.origin !== parentOrigin || !e.data || e.data.hsm !== 'snapshot') return;
+        const req = e.data.req;
+        const reply = (o) => window.parent.postMessage(Object.assign({ hsm: 'snapshot-result', req }, o), parentOrigin);
+        const v = document.querySelector('video');
+        if (!v || !v.videoWidth) { reply({ error: '映像がまだありません' }); return; }
+        try {
+            const cv = document.createElement('canvas');
+            cv.width = v.videoWidth;
+            cv.height = v.videoHeight;
+            cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+            reply({ dataUrl: cv.toDataURL('image/png') });
+        } catch (err) {
+            reply({ error: String(err && err.message || err) });
+        }
+    });
 })();

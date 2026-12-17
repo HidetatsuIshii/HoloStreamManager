@@ -142,6 +142,34 @@
         .layout-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #ccc; margin-top: 4px; }
         .layout-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .win-viewers { font-size: 10px; color: #ddd; flex-shrink: 0; }
+        .win-cpm { font-size: 10px; color: #ddd; flex-shrink: 0; }
+        .pinned-comment {
+            position: absolute; left: 50%; top: 34px; transform: translateX(-50%); z-index: 3600; max-width: 86%;
+            background: rgba(40, 30, 0, 0.82); border: 1px solid #ffd54a; color: #fff; border-radius: 6px;
+            padding: 4px 10px; font-size: 13px; display: none; pointer-events: none; text-align: center;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .pinned-comment.show { display: block; }
+        .pinned-comment b { color: #ffd54a; margin-right: 6px; }
+        .cb-btn[data-cb="rate"] { font-size: 10px; min-width: 30px; }
+        .cb-btn[data-cb="rate"].hidden { display: none; }
+        .remind-btn {
+            position: absolute; right: 4px; bottom: 3px; font-size: 12px; line-height: 1; color: #555;
+            background: none; border: none; padding: 2px; cursor: pointer; z-index: 2; filter: grayscale(1);
+        }
+        .remind-btn:hover { transform: scale(1.2); filter: none; }
+        .live-card.reminded .remind-btn { filter: none; }
+        .live-card.reminded { box-shadow: inset 3px 0 0 #ffd54a; }
+        .resume-bar { height: 3px; background: #444; border-radius: 2px; margin-top: 3px; overflow: hidden; }
+        .resume-bar i { display: block; height: 100%; background: var(--live-red); }
+        #help-overlay {
+            position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,0.75); display: none;
+            align-items: center; justify-content: center;
+        }
+        #help-overlay.show { display: flex; }
+        #help-overlay .help-box { background: #1b1b1b; border: 1px solid #444; border-radius: 10px; padding: 18px 24px; max-width: 560px; }
+        #help-overlay .help { font-size: 13px; color: #ccc; line-height: 1.9; }
+        #help-overlay h3 { margin: 0 0 8px; color: var(--accent); font-size: 15px; }
         .ended-badge {
             position: absolute; inset: 0; z-index: 3500; display: none; align-items: center; justify-content: center;
             flex-direction: column; gap: 8px; background: rgba(0,0,0,0.55); color: #fff; font-size: 14px; pointer-events: none;
@@ -311,6 +339,7 @@
 <div id="snap-preview" class="snap-preview"></div>
 <div id="toast-area"></div>
 <div id="sleep-indicator"></div>
+<div id="help-overlay"><div class="help-box"><h3>操作一覧（? キー / Esc で閉じる）</h3><div class="help" id="help-overlay-body"></div></div></div>
 
 <div id="sidebar" class="empty">
     <div class="sidebar-content">
@@ -349,7 +378,7 @@
         <!-- アーカイブ -->
         <div class="tab-panel" data-panel="archive">
             <div class="toolbar">
-                <select id="archive-channel"><option value="">すべてのメンバー</option></select>
+                <select id="archive-channel"><option value="">すべてのメンバー</option><option value="__history">📺 視聴履歴（続きから再生）</option></select>
                 <button class="icon-btn" id="archive-refresh" title="再読み込み">⟳</button>
             </div>
             <div class="toolbar">
@@ -372,9 +401,11 @@
                 <kbd>←</kbd><kbd>→</kbd> 10秒戻る/進む　<kbd>F</kbd> キャンバスいっぱい<br>
                 <kbd>S</kbd> 字幕切替（自動=英→日／日→英）<br>
                 <kbd>1</kbd>〜<kbd>9</kbd> その動画だけ音を出す（左上から順）　<kbd>0</kbd> 全部の音を出す<br>
-                <kbd>U</kbd> 今の再生位置つきURLをコピー<br>
+                <kbd>U</kbd> 今の再生位置つきURLをコピー　<kbd>P</kbd> スクリーンショット<br>
+                <kbd>&lt;</kbd><kbd>&gt;</kbd> 再生速度（アーカイブ）　<kbd>?</kbd> この一覧を表示<br>
                 <kbd>T</kbd> 整列　<kbd>G</kbd> メイン配置　<kbd>Esc</kbd> 直接操作を終了<br>
-                一覧の <b>★</b> で推し登録（一覧の上に表示・配信開始を通知）
+                一覧の <b>★</b> で推し登録（一覧の上に表示・配信開始を通知）<br>
+                予定の <b>⏰</b> でリマインダー（始まったら自動で開く）
             </div>
         </div>
 
@@ -409,6 +440,11 @@
                     <span class="note" id="sleep-remaining"></span>
                 </div>
                 <div class="note">時間になったら、すべての動画を一時停止します。</div>
+            </div>
+            <div class="set-sec">
+                <h4>流すコメント</h4>
+                <label class="row"><input type="checkbox" id="pref-special-only"> スパチャ・メンバー・配信者・モデレーターのコメントだけ流す</label>
+                <label class="row"><input type="checkbox" id="pref-pin-owner" checked> 配信者本人・モデレーターのコメントを上部に固定表示（8秒）</label>
             </div>
             <div class="set-sec">
                 <h4>NGワード（コメント）</h4>
@@ -609,10 +645,10 @@ function updateBridgeStatus() {
         el.textContent = `チャット: 接続中 v${Bridge.version}`;
         el.className = 'ok';
         el.title = 'HoloStreamManager Chat Bridge が有効です。ライブ・アーカイブともにコメントを流せます。';
-        if (!(Bridge.features || []).includes('quality')) {
+        if (!(Bridge.features || []).includes('snapshot')) {
             el.textContent = `チャット: v${Bridge.version}（要更新）`;
             el.className = 'warn';
-            el.title = '最高画質での再生・字幕（翻訳・ライブの音声認識）には拡張機能 v2.3 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
+            el.title = '最高画質・スクリーンショット・字幕（翻訳・ライブの音声認識）には拡張機能 v2.4 以上が必要です。chrome://extensions で拡張機能を再読み込みしてください。';
         }
     } else {
         el.textContent = 'チャット: 新拡張なし';
@@ -730,8 +766,9 @@ function createVideoWindow(id, opts = {}) {
     if (opts.full) win.classList.add('full-canvas');
 
     win.innerHTML = `
-        <div class="win-info"><span class="chip">…</span><span class="win-viewers"></span><span class="win-title"></span></div>
+        <div class="win-info"><span class="chip">…</span><span class="win-viewers"></span><span class="win-cpm"></span><span class="win-title"></span></div>
         <div class="ended-badge">配信が終了しました</div>
+        <div class="pinned-comment"></div>
         <div class="individual-config">
             <div class="close-btn" data-act="close" title="配信を閉じる">×</div>
             <div class="config-row">
@@ -769,6 +806,8 @@ function createVideoWindow(id, opts = {}) {
                 <input type="range" class="cb-seek" min="0" max="0" step="1" value="0">
                 <span class="cb-dur">0:00</span>
                 <button class="cb-btn cb-live" data-cb="live" title="ライブの最新位置へ">● LIVE</button>
+                <button class="cb-btn" data-cb="rate" title="再生速度（クリックで切り替え）">1x</button>
+                <button class="cb-btn" data-cb="shot" title="スクリーンショットを保存 (P)">📷</button>
                 <button class="cb-btn" data-cb="subs" title="字幕（クリックで切り替え）">字</button>
             </div>
         </div>
@@ -956,6 +995,10 @@ function bindControlBar(st) {
                 p.playVideo();
             } else if (b.dataset.cb === 'subs') {
                 cycleSubtitles(st);
+            } else if (b.dataset.cb === 'rate') {
+                cycleRate(st);
+            } else if (b.dataset.cb === 'shot') {
+                takeSnapshot(st);
             }
         } catch (err) { /* 無視 */ }
         updateControlBar(st);
@@ -983,6 +1026,16 @@ function updateControlBar(st) {
         $('.cb-time', bar).textContent = isLive ? `-${fmtDuration(Math.max(0, dur - cur))}` : fmtDuration(cur);
     }
     $('.cb-dur', bar).textContent = isLive ? '' : fmtDuration(dur);
+    const rb = $('[data-cb="rate"]', bar);
+    rb.classList.toggle('hidden', isLive);
+    let rate = 1;
+    try { rate = p.getPlaybackRate() || 1; } catch (e) { /* 無視 */ }
+    rb.textContent = rate + 'x';
+    rb.classList.toggle('active', rate !== 1);
+    // コメントの勢い（直近1分の件数）
+    const now = Date.now();
+    st.chatTimes = (st.chatTimes || []).filter(t => now - t < 60000);
+    $('.win-cpm', st.el).textContent = st.chatTimes.length ? `💬 ${st.chatTimes.length}/分` : '';
     const live = $('.cb-live', bar);
     live.classList.toggle('is-live', isLive);
     live.classList.toggle('at-edge', isLive && dur - cur < 15);
@@ -1642,7 +1695,7 @@ function soloByNumber(n) {
 
 /* ---------- 設定（設定タブ） ---------- */
 const STORAGE_PREFS = 'hsm.prefs.v1';
-const prefs = Object.assign({ hoverAudio: false, autoOpen: false, autoClose: false, ng: '', layouts: [] }, loadJSON(STORAGE_PREFS, {}));
+const prefs = Object.assign({ hoverAudio: false, autoOpen: false, autoClose: false, ng: '', layouts: [], specialOnly: false, pinOwner: true }, loadJSON(STORAGE_PREFS, {}));
 let ngMatchers = [];
 function savePrefs() { saveJSON(STORAGE_PREFS, prefs); }
 function compileNg() {
@@ -1779,6 +1832,8 @@ function initSettingsPanel() {
     bindCheck('#pref-hover-audio', 'hoverAudio', 'マウスを乗せた動画の音だけ出します');
     bindCheck('#pref-auto-open', 'autoOpen', '推しの配信が始まったら自動で開きます');
     bindCheck('#pref-auto-close', 'autoClose');
+    bindCheck('#pref-special-only', 'specialOnly', 'スパチャ・メンバー・配信者・モデレーターのコメントだけ流します');
+    bindCheck('#pref-pin-owner', 'pinOwner');
     const ng = $('#pref-ng');
     ng.value = prefs.ng || '';
     let ngTimer;
@@ -1789,6 +1844,61 @@ function initSettingsPanel() {
     compileNg();
     renderFavNote();
     renderLayouts();
+}
+
+const RATES = [1, 1.25, 1.5, 2, 0.75];
+function cycleRate(st) {
+    if (!st.playerReady) return;
+    try {
+        const cur = st.player.getPlaybackRate() || 1;
+        const avail = st.player.getAvailablePlaybackRates ? st.player.getAvailablePlaybackRates() : RATES;
+        let i = RATES.indexOf(cur);
+        let next = RATES[(i + 1) % RATES.length];
+        for (let k = 0; k < RATES.length && !avail.includes(next); k++) { i++; next = RATES[(i + 1) % RATES.length]; }
+        st.player.setPlaybackRate(next);
+        showOSD(st, `⏩ ${next}倍速`);
+    } catch (e) { /* 無視 */ }
+}
+
+// スクリーンショット（拡張機能が埋め込み内の映像を画像にする）
+const snapshotWaiters = new Map();
+function takeSnapshot(st) {
+    if (!Bridge.available || !(Bridge.features || []).includes('snapshot')) {
+        toast('スクリーンショットには拡張機能 v2.4 以上が必要です（chrome://extensions で再読み込み）', 4000);
+        return;
+    }
+    const f = st.player && st.player.getIframe && st.player.getIframe();
+    if (!f || !f.contentWindow) return;
+    const req = Math.random().toString(36).slice(2);
+    snapshotWaiters.set(req, st);
+    f.contentWindow.postMessage({ hsm: 'snapshot', req }, 'https://www.youtube.com');
+    setTimeout(() => { if (snapshotWaiters.delete(req)) toast('スクリーンショットを撮れませんでした', 3000); }, 5000);
+}
+window.addEventListener('message', (e) => {
+    if (e.origin !== 'https://www.youtube.com' || !e.data || e.data.hsm !== 'snapshot-result') return;
+    const st = snapshotWaiters.get(e.data.req);
+    if (!st) return;
+    snapshotWaiters.delete(e.data.req);
+    if (!e.data.dataUrl) { toast(`スクリーンショットを撮れませんでした（${e.data.error || '不明'}）`, 3000); return; }
+    let t = 0;
+    try { t = Math.floor(st.player.getCurrentTime() || 0); } catch (err) { /* 無視 */ }
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+    const name = `${(st.channel || st.id).replace(/[\\/:*?"<>|]/g, '_')}_${stamp}_${fmtDuration(t).replace(/:/g, '-')}.png`;
+    const a = document.createElement('a');
+    a.href = e.data.dataUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showOSD(st, '📷 保存しました');
+});
+
+function toggleHelp(force) {
+    const ov = $('#help-overlay');
+    const show = force !== undefined ? force : !ov.classList.contains('show');
+    if (show) $('#help-overlay-body').innerHTML = $('[data-panel="url"] .help').innerHTML;
+    ov.classList.toggle('show', show);
 }
 
 function muteAllToggle() {
@@ -1836,6 +1946,33 @@ function isNgComment(item) {
     if (!ngMatchers.length) return false;
     const text = (item.runs || []).map(r => r.text || r.alt || '').join('');
     return ngMatchers.some(m => m(text) || (item.author && m(item.author)));
+}
+
+function isSpecialComment(item) {
+    return item.type !== 'text' || item.isOwner || item.isModerator || item.isMember;
+}
+// 取得したコメント1件を、勢いの集計・固定表示・フィルタを通して流す
+function deliverComment(st, item) {
+    if (!streams.has(st.id)) return;
+    (st.chatTimes || (st.chatTimes = [])).push(Date.now());
+    if (isNgComment(item)) return;
+    if (prefs.pinOwner && (item.isOwner || item.isModerator) && item.type === 'text') showPinned(st, item);
+    if (prefs.specialOnly && !isSpecialComment(item)) return;
+    emitComment(st, buildCommentEl(item, st), item.type !== 'text');
+}
+function showPinned(st, item) {
+    const box = $('.pinned-comment', st.el);
+    const text = (item.runs || []).map(r => r.text || r.alt || '').join('').trim();
+    if (!text) return;
+    box.innerHTML = '';
+    const b = document.createElement('b');
+    b.textContent = (item.isOwner ? '👑 ' : '🔧 ') + (item.author || '');
+    box.appendChild(b);
+    box.appendChild(document.createTextNode(text));
+    box.title = text;
+    box.classList.add('show');
+    clearTimeout(st.pinTimer);
+    st.pinTimer = setTimeout(() => box.classList.remove('show'), 8000);
 }
 
 function buildCommentEl(item, st) {
@@ -2052,7 +2189,7 @@ class ChatSession {
                     const at = Math.max(0, delayMs + (i * wait) / Math.max(1, show.length));
                     const t = setTimeout(() => {
                         this.pendingTimeouts.delete(t);
-                        if (!isNgComment(it)) emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text');
+                        deliverComment(this.st, it);
                     }, at);
                     this.pendingTimeouts.add(t);
                 });
@@ -2111,7 +2248,7 @@ class ChatSession {
             const span = Math.max(1, t - R.lastT);
             list.forEach(it => {
                 const lag = clamp(it.offsetMs - R.lastT, 0, span);
-                if (!isNgComment(it)) setTimeout(() => emitComment(this.st, buildCommentEl(it, this.st), it.type !== 'text'), lag);
+                setTimeout(() => deliverComment(this.st, it), lag);
             });
             keep = R.buf.findIndex(it => it.offsetMs > t - 2000);
             if (keep > 0) R.buf.splice(0, keep);
@@ -2248,7 +2385,7 @@ async function updateHoloLiveStatus(force) {
     }
     renderLiveList();
     renderUpcomingList();
-    if (!listState.liveError) { checkFavNotifications(); updateViewerCounts(); }
+    if (!listState.liveError) { checkReminders(); checkFavNotifications(); updateViewerCounts(); }
 }
 
 function cardHTML(v, kind) {
@@ -2263,6 +2400,11 @@ function cardHTML(v, kind) {
         const at = new Date(v.start_scheduled);
         const diff = at.getTime() - Date.now();
         meta = `${member}${fmtDate(at)} 開始${diff > 0 ? `（あと${fmtRelative(diff)}）` : '（開始待ち）'}`;
+    } else if (kind === 'history') {
+        const pct = v.duration ? clamp(v._resume / v.duration * 100, 0, 100) : 0;
+        meta = `${fmtDate(new Date(v.start_actual))}に視聴 ・ ${v._resume > 5 ? fmtDuration(v._resume) + ' から' : '最初から'}`;
+        if (v.duration) badge = `<span class="thumb-badge">${fmtDuration(v.duration)}</span>`;
+        meta += `</div><div class="resume-bar"><i style="width:${pct.toFixed(1)}%"></i>`;
     } else {
         const at = new Date(v.start_actual || v.available_at || v.published_at);
         meta = `${member}${fmtDate(at)}`;
@@ -2270,6 +2412,7 @@ function cardHTML(v, kind) {
     }
     return `
         <button class="fav-btn" title="推し登録（一覧の上に表示・配信開始を通知）">★</button>
+        ${kind === 'upcoming' ? '<button class="remind-btn" title="この配信が始まったら自動で開く（リマインダー）">⏰</button>' : ''}
         <div class="thumb-wrap"><img src="${thumb}" class="live-thumb" alt="" loading="lazy">${badge}</div>
         <div class="live-card-info">
             <div class="live-card-channel">${esc(ch)}</div>
@@ -2294,6 +2437,9 @@ function renderCards(container, videos, kind, emptyText) {
         const chId = v.channel && v.channel.id;
         card.dataset.channelId = chId || '';
         card.classList.toggle('fav', isFav(chId));
+        card.classList.toggle('reminded', !!reminders[v.id]);
+        const rb = $('.remind-btn', card);
+        if (rb) rb.addEventListener('click', (e) => { e.stopPropagation(); toggleReminder(v); });
         $('.fav-btn', card).addEventListener('click', (e) => {
             e.stopPropagation();
             toggleFav(chId, cleanChannelName(v.channel && v.channel.name));
@@ -2306,7 +2452,8 @@ function renderCards(container, videos, kind, emptyText) {
                 title: v.title,
                 channel: cleanChannelName(v.channel && v.channel.name),
                 suborg: (v.channel && v.channel.suborg) || '',
-                kind: kind === 'archive' ? 'archive' : (kind === 'live' ? 'live' : '')
+                kind: (kind === 'archive' || kind === 'history') ? 'archive' : (kind === 'live' ? 'live' : ''),
+                start: v._resume > 5 ? v._resume : 0
             });
         });
         frag.appendChild(card);
@@ -2314,6 +2461,43 @@ function renderCards(container, videos, kind, emptyText) {
     container.appendChild(frag);
     markOpenedCards();
     applyFilter(container.closest('.tab-panel'));
+}
+
+/* ---------- 予定配信のリマインダー ---------- */
+const STORAGE_REMIND = 'hsm.reminders.v1';
+let reminders = loadJSON(STORAGE_REMIND, {});   // videoId → { title, channel, suborg, at }
+function toggleReminder(v) {
+    const name = cleanChannelName(v.channel && v.channel.name);
+    if (reminders[v.id]) {
+        delete reminders[v.id];
+        toast('リマインダーを解除しました', 1500);
+    } else {
+        reminders[v.id] = { title: v.title, channel: name, suborg: (v.channel && v.channel.suborg) || '', at: Date.now() };
+        toast(`⏰ ${name} の配信が始まったら自動で開きます`, 2500);
+        if (window.Notification && Notification.permission === 'default') requestNotify();
+    }
+    saveJSON(STORAGE_REMIND, reminders);
+    $$('.live-card').forEach(c => c.classList.toggle('reminded', !!reminders[c.dataset.videoId]));
+}
+function checkReminders() {
+    let changed = false;
+    const liveById = new Map(listState.live.map(v => [v.id, v]));
+    const upcomingIds = new Set(listState.upcoming.map(v => v.id));
+    Object.entries(reminders).forEach(([id, r]) => {
+        if (liveById.has(id)) {
+            delete reminders[id]; changed = true;
+            if (!streams.has(id)) {
+                addStream(id, { title: r.title, channel: r.channel, suborg: r.suborg, kind: 'live' });
+                toast(`⏰ ${r.channel} の配信が始まりました`, 5000);
+                if (notifyEnabled()) {
+                    try { new Notification(`⏰ ${r.channel} の配信が始まりました`, { body: r.title, icon: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, tag: 'hsm-' + id }); } catch (e) { /* 無視 */ }
+                }
+            }
+        } else if (!upcomingIds.has(id) && Date.now() - r.at > 3 * 86400000) {
+            delete reminders[id]; changed = true;   // 中止・終了したものは3日で片付ける
+        }
+    });
+    if (changed) saveJSON(STORAGE_REMIND, reminders);
 }
 
 /* ---------- 推し（お気に入りチャンネル） ---------- */
@@ -2405,8 +2589,26 @@ function renderUpcomingList() {
 }
 
 async function loadArchives(reset) {
-    if (listState.archiveLoading) return;
     const list = $('#archive-list');
+    if ($('#archive-channel').value === '__history') {
+        if (!reset) return;
+        const hist = Object.values(loadJSON(STORAGE_HISTORY, {})).sort((a, b) => b.at - a.at);
+        const vids = hist.map(h => ({
+            id: h.id, title: h.title, duration: h.dur, start_actual: new Date(h.at).toISOString(),
+            channel: { name: h.channel, id: h.channelId || '', suborg: h.suborg || '' }, _resume: h.time
+        }));
+        renderCards(list, vids, 'history', 'まだ視聴履歴がありません（アーカイブや動画を見ると記録されます）');
+        if (vids.length) {
+            const clr = document.createElement('button');
+            clr.className = 'apply-btn';
+            clr.style.background = '#333'; clr.style.color = '#ccc';
+            clr.textContent = '履歴を消去';
+            clr.addEventListener('click', () => { if (confirm('視聴履歴をすべて消去しますか？')) { saveJSON(STORAGE_HISTORY, {}); loadArchives(true); } });
+            list.appendChild(clr);
+        }
+        return;
+    }
+    if (listState.archiveLoading) return;
     if (reset) {
         listState.archive = [];
         listState.archiveOffset = 0;
@@ -2433,6 +2635,8 @@ async function loadArchives(reset) {
         listState.archiveLoading = false;
         $('#archive-refresh').classList.remove('spinning');
     }
+    // 読み込み中にメンバーや履歴へ切り替えた場合は、古い結果を表示しない
+    if ($('#archive-channel').value !== channel) { loadArchives(true); return; }
     const keepScroll = reset ? 0 : list.scrollTop;
     renderCards(list, listState.archive, 'archive', listState.archiveError ? `取得に失敗しました（${listState.archiveError}）` : 'アーカイブが見つかりません');
     if (listState.archiveHasMore && listState.archive.length) {
@@ -2545,6 +2749,30 @@ function scheduleSave() {
     saveTimer = setTimeout(saveSession, 500);
 }
 
+// 視聴履歴（アーカイブ・動画の再生位置。最新 60 件）
+const STORAGE_HISTORY = 'hsm.history.v1';
+function recordHistory() {
+    const hist = loadJSON(STORAGE_HISTORY, {});
+    let changed = false;
+    streams.forEach(st => {
+        if (!st.playerReady || st.kind === 'live' || (st.chat && st.chat.mode === 'live')) return;
+        let time = 0, dur = 0, vd = null, state = -1;
+        try { vd = st.player.getVideoData(); time = st.player.getCurrentTime() || 0; dur = st.player.getDuration() || 0; state = st.player.getPlayerState(); } catch (e) { return; }
+        if ((vd && vd.isLive) || !dur || time < 30 || state === -1) return;
+        const old = hist[st.id];
+        if (old && Math.abs(old.time - time) < 3) return;
+        hist[st.id] = {
+            id: st.id, title: st.title || (vd && vd.title) || st.id, channel: st.channel || (vd && vd.author) || '', suborg: st.suborg || '',
+            time: dur - time < 60 ? 0 : Math.floor(time), dur: Math.floor(dur), at: Date.now()
+        };
+        changed = true;
+    });
+    if (!changed) return;
+    const keep = Object.values(hist).sort((a, b) => b.at - a.at).slice(0, 60);
+    saveJSON(STORAGE_HISTORY, Object.fromEntries(keep.map(h => [h.id, h])));
+}
+setInterval(recordHistory, 10000);
+
 function saveSession() {
     const { w, h } = canvasSize();
     if (!w || !h) return;
@@ -2608,6 +2836,8 @@ window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
 
+    if (e.key === '?' || (e.key === '/' && e.shiftKey)) { toggleHelp(); return; }
+    if (e.key === 'Escape' && $('#help-overlay').classList.contains('show')) { toggleHelp(false); return; }
     if (e.key === 'Escape') {
         $$('.video-window.interacting').forEach(exitInteracting);
         closeSidebar();
@@ -2617,6 +2847,21 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'g' || e.key === 'G') { layoutMain(hoveredId); return; }
     if (/^[0-9]$/.test(e.key)) { soloByNumber(Number(e.key)); return; }
     if ((e.key === 'u' || e.key === 'U') && hoveredId && streams.get(hoveredId)) { copyStreamUrl(streams.get(hoveredId)); return; }
+    if ((e.key === 'p' || e.key === 'P') && hoveredId && streams.get(hoveredId)) { takeSnapshot(streams.get(hoveredId)); return; }
+    if ((e.key === '>' || e.key === '<') && hoveredId && streams.get(hoveredId)) {
+        const st2 = streams.get(hoveredId);
+        if (st2.playerReady) {
+            try {
+                const cur = st2.player.getPlaybackRate() || 1;
+                const list = (st2.player.getAvailablePlaybackRates && st2.player.getAvailablePlaybackRates()) || [0.5, 0.75, 1, 1.25, 1.5, 2];
+                const i = list.indexOf(cur);
+                const next = list[clamp(i + (e.key === '>' ? 1 : -1), 0, list.length - 1)];
+                st2.player.setPlaybackRate(next);
+                showOSD(st2, `⏩ ${next}倍速`);
+            } catch (err) { /* 無視 */ }
+        }
+        return;
+    }
 
     const st = hoveredId && streams.get(hoveredId);
     if (!st) return;
@@ -2702,6 +2947,7 @@ $('#url-list').addEventListener('keydown', (e) => {
 $('#btn-tile').addEventListener('click', tileWindows);
 $('#btn-main').addEventListener('click', () => layoutMain(null));
 initSettingsPanel();
+$('#help-overlay').addEventListener('click', () => toggleHelp(false));
 $('#btn-notify').addEventListener('click', toggleNotify);
 updateNotifyBtn();
 $('#btn-mute-all').addEventListener('click', muteAllToggle);
